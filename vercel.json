@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "outputDirectory": "vercel",
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "destination": "https://script.google.com/macros/s/AKfycbzbymsHtBAC-V3Chh-No-XrchKG0G_JdkrasWur_fd7lnoMOikfHoNuPFJ1wl2PAxZ3Pw/exec",
+      "permanent": false
+    }
+  ]
+}
