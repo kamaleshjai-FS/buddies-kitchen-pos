@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Buddies Kitchen — Smart POS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+      crossorigin="anonymous"
+    />
+    <?!= include('Styles'); ?>
+  </head>
+  <body>
+    <!-- Login & First-Time Setup Screen -->
+    <div id="tbkLoginView" class="min-vh-100 d-flex align-items-center justify-content-center p-3">
+      <div class="tbk-panel p-4" style="width: 100%; max-width: 410px;">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" role="img" aria-label="The Buddies Kitchen Logo">
+            <rect width="64" height="64" rx="16" fill="#242321" />
+            <rect x="4" y="4" width="56" height="56" rx="13" stroke="#B8784C" stroke-width="2" />
+            <path d="M18 22H34C38.4183 22 42 25.5817 42 30C42 32.5 40.8 34.7 38.9 36.1C41.4 37.3 43 39.8 43 42.7C43 46.7 39.8 50 35.8 50H18V22Z" stroke="#F3EADF" stroke-width="3.2" stroke-linejoin="round" />
+            <path d="M25 29H33C34.6569 29 36 30.3431 36 32C36 33.6569 34.6569 35 33 35H25V29Z" fill="#B8784C" />
+            <path d="M25 39H34.5C36.433 39 38 40.567 38 42.5C38 44.433 36.433 46 34.5 46H25V39Z" fill="#B8784C" />
+            <circle cx="48" cy="18" r="4.5" fill="#B8784C" />
+          </svg>
+          <div>
+            <div class="fw-bold fs-5 lh-1" style="color: #242321;">THE BUDDIES KITCHEN</div>
+            <div class="small fw-semibold" style="color: #B8784C; letter-spacing: 0.12em;">SMART POS V1.0</div>
+          </div>
+        </div>
+
+        <div id="loginErrorBox" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+
+        <!-- Initial Admin Setup Panel (only shown on brand-new unconfigured system) -->
+        <div id="initialSetupPanel" class="d-none">
+          <div class="alert alert-warning py-2 px-3 small">
+            First-time setup: create a password/PIN for the default Admin account (<code>ADMIN-TBK</code>).
+          </div>
+          <form id="initialSetupForm" autocomplete="off">
+            <div class="mb-2">
+              <label for="setupAdminId" class="form-label small fw-semibold">Admin Staff ID</label>
+              <input type="text" id="setupAdminId" class="form-control" value="ADMIN-TBK" autocomplete="off" data-lpignore="true" required />
+            </div>
+            <div class="mb-3">
+              <label for="setupAdminPassword" class="form-label small fw-semibold">New Admin Password / PIN</label>
+              <input type="password" id="setupAdminPassword" class="form-control" minlength="4" maxlength="128" autocomplete="new-password" data-lpignore="true" required placeholder="Min 4 characters" />
+            </div>
+            <button type="submit" id="initialSetupSubmitBtn" class="btn btn-tbk-primary w-100">
+              Complete Admin Setup &amp; Sign In
+            </button>
+          </form>
+        </div>
+
+        <!-- Standard Staff Login Form (autocomplete disabled so counter browsers do not save passwords) -->
+        <form id="staffLoginForm" autocomplete="off">
+          <div class="mb-2">
+            <label for="loginIdentifierInput" class="form-label small fw-semibold">Staff ID or Authorized Email</label>
+            <input
+              type="text"
+              id="loginIdentifierInput"
+              name="tbk_staff_id"
+              class="form-control"
+              placeholder="Enter Staff ID"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              required
+            />
+          </div>
+          <div class="mb-3">
+            <label for="loginPasswordInput" class="form-label small fw-semibold">Password / PIN</label>
+            <input
+              type="password"
+              id="loginPasswordInput"
+              name="tbk_staff_pin"
+              class="form-control"
+              placeholder="Enter password or PIN"
+              autocomplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              required
+            />
+          </div>
+          <button type="submit" id="loginSubmitBtn" class="btn btn-tbk-dark w-100 mb-2">
+            Sign In to POS
+          </button>
+          <button type="button" id="googleSsoBtn" class="btn btn-tbk-outline w-100 d-none">
+            Sign In with Google Identity
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main POS Application Shell -->
+    <div id="tbkAppShell" class="d-none">
+      <header class="tbk-header py-2 px-2 px-md-3">
+        <div class="container-fluid px-1 px-md-2">
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <!-- Brand & Live Info -->
+            <div class="d-flex align-items-center gap-2 min-w-0">
+              <svg class="flex-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" fill="none" role="img" aria-label="The Buddies Kitchen Logo">
+                <rect width="64" height="64" rx="16" fill="#242321" />
+                <rect x="4" y="4" width="56" height="56" rx="13" stroke="#B8784C" stroke-width="2" />
+                <path d="M18 22H34C38.4183 22 42 25.5817 42 30C42 32.5 40.8 34.7 38.9 36.1C41.4 37.3 43 39.8 43 42.7C43 46.7 39.8 50 35.8 50H18V22Z" stroke="#F3EADF" stroke-width="3.2" stroke-linejoin="round" />
+                <path d="M25 29H33C34.6569 29 36 30.3431 36 32C36 33.6569 34.6569 35 33 35H25V29Z" fill="#B8784C" />
+                <path d="M25 39H34.5C36.433 39 38 40.567 38 42.5C38 44.433 36.433 46 34.5 46H25V39Z" fill="#B8784C" />
+                <circle cx="48" cy="18" r="4.5" fill="#B8784C" />
+              </svg>
+              <div class="min-w-0">
+                <div class="tbk-brand-title text-truncate" id="headerRestaurantName">THE BUDDIES KITCHEN</div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="tbk-brand-sub">Counter POS</span>
+                  <span id="demoModeBadge" class="badge text-bg-warning py-0 px-1 d-none" style="font-size: 0.62rem;">DEMO</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Desktop Navigation -->
+            <nav class="d-none d-lg-flex align-items-center gap-1" aria-label="Primary POS navigation">
+              <button type="button" class="tbk-nav-pill active" data-view="billing">Billing</button>
+              <button type="button" class="tbk-nav-pill" data-view="history">History</button>
+              <button type="button" class="tbk-nav-pill admin-only d-none" data-view="sales">Sales</button>
+              <button type="button" class="tbk-nav-pill admin-only d-none" data-view="settings">Settings</button>
+            </nav>
+
+            <!-- Primary Top Actions -->
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+              <div class="tbk-status-chip" id="connectionStatusChip">
+                <span class="tbk-dot tbk-dot-online" id="connectionDot"></span>
+                <span id="connectionStatusText">Online</span>
+              </div>
+              <button type="button" id="logoutBtn" class="btn btn-sm btn-outline-light py-1 px-2" style="font-size: 0.78rem; min-height: 34px;">
+                Logout
+              </button>
+            </div>
+          </div>
+
+          <!-- Compact Aligned Status Strip -->
+          <div class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-2 border-top border-secondary border-opacity-25">
+            <div class="tbk-bill-preview-chip text-truncate" title="Expected preview only; final bill number is assigned by server on save">
+              Next: <span id="headerNextBillPreview">#001</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 flex-shrink-0">
+              <div class="tbk-status-chip text-truncate" style="max-width: 145px;">
+                <span id="headerStaffName" class="text-truncate">Staff</span>
+              </div>
+              <div class="tbk-status-chip">
+                <span id="headerClockText">--:--</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Global Offline & Sync Alert -->
+      <div id="globalOfflineBanner" class="bg-danger text-white text-center py-1 px-2 small fw-semibold d-none">
+        Offline mode: Cached menu lookup remains available, but order submission is disabled until internet returns.
+      </div>
+
+      <!-- Main Content Container -->
+      <main id="tbkMainContainer" class="container-fluid py-2 py-md-3 px-2 px-md-3 tbk-main-container has-sticky-save" style="max-width: 1440px;">
+        <?!= include('Billing'); ?>
+        <?!= include('History'); ?>
+        <?!= include('SalesDashboard'); ?>
+        <?!= include('AdminSettings'); ?>
+      </main>
+
+      <!-- Mobile Sticky Save & Print Bar (visible only on Billing view < 992px) -->
+      <div id="mobileStickySaveBar" class="tbk-mobile-sticky-save">
+        <div>
+          <div class="small text-muted lh-1" id="mobileStickyCountText">0 items</div>
+          <div class="fw-bold fs-5 lh-1 mt-1" id="mobileStickyTotalText">Rs.0</div>
+        </div>
+        <button type="button" id="mobileSavePrintBtn" class="btn btn-tbk-dark px-3 flex-grow-1" style="min-height: 46px;" disabled>
+          Save &amp; Print
+        </button>
+      </div>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav class="tbk-mobile-nav" aria-label="Mobile POS navigation">
+        <button type="button" class="tbk-mobile-nav-btn active" data-view="billing">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+          <span>Billing</span>
+        </button>
+        <button type="button" class="tbk-mobile-nav-btn" data-view="history">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>History</span>
+        </button>
+        <button type="button" class="tbk-mobile-nav-btn admin-only d-none" data-view="sales">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Sales</span>
+        </button>
+        <button type="button" class="tbk-mobile-nav-btn admin-only d-none" data-view="settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span>Settings</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Edit Cart Item Modal -->
+    <div class="modal fade" id="editCartItemModal" tabindex="-1" aria-labelledby="editCartItemModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-dark text-white py-2">
+            <h5 class="modal-title fs-6 fw-bold" id="editCartItemModalLabel">Edit Order Item</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <div class="fw-bold mb-2" id="editCartItemTitle"></div>
+            <div class="mb-2">
+              <label for="editCartItemQty" class="form-label small fw-semibold">Quantity</label>
+              <input type="number" min="1" max="999" id="editCartItemQty" class="form-control" inputmode="numeric" />
+            </div>
+            <div class="mb-2">
+              <label for="editCartItemNote" class="form-label small fw-semibold">Cooking Instructions</label>
+              <input type="text" maxlength="140" id="editCartItemNote" class="form-control" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" id="saveCartItemEditBtn" class="btn btn-sm btn-tbk-primary">Update Item</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Clear Cart Confirmation Modal -->
+    <div class="modal fade" id="clearCartModal" tabindex="-1" aria-labelledby="clearCartModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-dark text-white py-2">
+            <h5 class="modal-title fs-6 fw-bold" id="clearCartModalLabel">Clear Current Order?</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body small">
+            Are you sure you want to remove all items from the current order?
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" id="confirmClearCartBtn" class="btn btn-sm btn-danger">Clear Order</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Price Change Confirmation Modal -->
+    <div class="modal fade" id="priceChangeModal" tabindex="-1" aria-labelledby="priceChangeModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-warning py-2">
+            <h5 class="modal-title fs-6 fw-bold" id="priceChangeModalLabel">Menu Price Changed</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body small" id="priceChangeModalBody"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Review Order</button>
+            <button type="button" id="confirmPriceChangeSaveBtn" class="btn btn-sm btn-tbk-primary">Confirm Updated Total &amp; Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;" id="tbkToastContainer"></div>
+
+    <?!= include('ReceiptTemplates'); ?>
+
+    <script
+      src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+      crossorigin="anonymous"
+    ></script>
+    <?!= include('Scripts'); ?>
+  </body>
+</html>

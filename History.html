@@ -1,0 +1,120 @@
+<section id="viewHistory" class="tbk-view d-none">
+  <div class="tbk-panel mb-3">
+    <div class="tbk-panel-header flex-wrap">
+      <h2 class="tbk-panel-title">Bill History</h2>
+      <button type="button" id="historyRefreshBtn" class="btn btn-sm btn-tbk-outline">Refresh</button>
+    </div>
+    <div class="p-3">
+      <div class="row g-2 mb-3">
+        <div class="col-12 col-md-4">
+          <input
+            type="search"
+            id="historySearchInput"
+            class="form-control"
+            placeholder="Search Bill #, Order ID, or Customer..."
+          />
+        </div>
+        <div class="col-12 col-sm-6 col-md-2">
+          <input type="date" id="historyDateFrom" class="form-control" aria-label="Date from" />
+        </div>
+        <div class="col-12 col-sm-6 col-md-2">
+          <input type="date" id="historyDateTo" class="form-control" aria-label="Date to" />
+        </div>
+        <div class="col-6 col-md-2">
+          <select id="historySessionFilter" class="form-select" aria-label="Filter by session">
+            <option value="">All Sessions</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <select id="historyStatusFilter" class="form-select" aria-label="Filter by status">
+            <option value="">All Status</option>
+            <option value="COMPLETED">Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row g-2 mb-3 align-items-center">
+        <div class="col-12 col-sm-6 col-md-3">
+          <select id="historyPaymentFilter" class="form-select" aria-label="Filter by payment method">
+            <option value="">All Payments</option>
+            <option value="CASH">Cash</option>
+            <option value="UPI">UPI</option>
+          </select>
+        </div>
+        <div class="col-12 col-sm-6 col-md-3">
+          <button type="button" id="historyApplyFiltersBtn" class="btn btn-tbk-primary w-100">Apply Filters</button>
+        </div>
+        <div class="col-12 col-md-6 text-md-end small text-muted" id="historyResultSummary">
+          0 bills found
+        </div>
+      </div>
+
+      <div id="historyTableContainer"></div>
+
+      <div class="d-flex justify-content-between align-items-center mt-3" id="historyPaginationBar">
+        <button type="button" id="historyPrevPageBtn" class="btn btn-sm btn-tbk-outline" disabled>Previous</button>
+        <span id="historyPageInfo" class="small fw-semibold">Page 1 of 1</span>
+        <button type="button" id="historyNextPageBtn" class="btn btn-sm btn-tbk-outline" disabled>Next</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Order Details, Reprint & Cancellation Modal -->
+<div class="modal fade" id="orderDetailModal" tabindex="-1" aria-labelledby="orderDetailModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down">
+    <div class="modal-content">
+      <div class="modal-header bg-dark text-white py-2">
+        <h5 class="modal-title fs-6 fw-bold" id="orderDetailModalLabel">Bill Details</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="orderDetailBody"></div>
+      <div class="modal-footer d-flex flex-wrap justify-content-between gap-2">
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" id="detailReprintBothBtn" class="btn btn-sm btn-tbk-dark">Reprint Both</button>
+          <button type="button" id="detailReprintCustomerBtn" class="btn btn-sm btn-tbk-outline">Reprint Customer</button>
+          <button type="button" id="detailReprintKotBtn" class="btn btn-sm btn-tbk-outline">Reprint KOT</button>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" id="detailCancelBillBtn" class="btn btn-sm btn-danger d-none">Cancel Bill</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Admin Bill Cancellation Modal -->
+<div class="modal fade" id="cancelOrderModal" tabindex="-1" aria-labelledby="cancelOrderModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white py-2">
+        <h5 class="modal-title fs-6 fw-bold" id="cancelOrderModalLabel">Cancel Finalized Bill</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small mb-2" id="cancelOrderSummaryText"></p>
+        <div class="mb-3">
+          <label for="cancelReasonInput" class="form-label small fw-semibold">Cancellation Reason <span class="text-danger">*</span></label>
+          <input type="text" id="cancelReasonInput" class="form-control" maxlength="200" placeholder="e.g. Wrong item entered, customer cancelled" />
+        </div>
+        <div class="mb-2">
+          <label for="cancelRefundSelect" class="form-label small fw-semibold">Payment Refund Status</label>
+          <select id="cancelRefundSelect" class="form-select">
+            <option value="NONE">No Payment Collected / No Refund Needed</option>
+            <option value="PENDING">Refund Pending</option>
+            <option value="REFUNDED">Refunded to Customer</option>
+          </select>
+        </div>
+        <div class="small text-muted">
+          Cancelled bills keep their original bill number and are excluded from valid sales totals.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Keep Bill</button>
+        <button type="button" id="confirmCancelBillBtn" class="btn btn-sm btn-danger">Confirm Cancellation</button>
+      </div>
+    </div>
+  </div>
+</div>

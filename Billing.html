@@ -1,0 +1,247 @@
+<section id="viewBilling" class="tbk-view">
+  <div id="billingMenuWarning" class="alert alert-warning py-2 px-3 small mb-2 d-none" role="alert"></div>
+
+  <div class="tbk-billing-grid">
+    <!-- 1. Fast Counter Entry (Clean, Aligned, Minimal) -->
+    <div class="tbk-panel tbk-area-entry">
+      <div class="tbk-panel-header py-2 px-3">
+        <h2 class="tbk-panel-title">Counter Entry</h2>
+        <div class="d-flex align-items-center gap-1">
+          <span class="badge text-bg-light border text-dark d-none d-lg-inline">F2: Item #</span>
+          <span class="badge text-bg-light border text-dark d-none d-lg-inline">F4: Save</span>
+        </div>
+      </div>
+
+      <div class="p-2 p-sm-3">
+        <!-- Aligned Item # + Qty Row -->
+        <div class="tbk-entry-row mb-2">
+          <div>
+            <label for="itemNumberInput" class="form-label small fw-semibold mb-1">
+              Item # <span class="text-danger">*</span>
+            </label>
+            <input
+              type="text"
+              id="itemNumberInput"
+              class="form-control tbk-item-num-input"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="e.g. 21"
+              aria-label="Menu Item Number"
+            />
+          </div>
+
+          <div>
+            <label for="itemQtyInput" class="form-label small fw-semibold mb-1">Qty</label>
+            <div class="input-group tbk-qty-group">
+              <button type="button" id="qtyMinusBtn" class="btn btn-tbk-outline" aria-label="Decrease quantity">-</button>
+              <input
+                type="text"
+                id="itemQtyInput"
+                class="form-control"
+                inputmode="numeric"
+                value="1"
+                aria-label="Item Quantity"
+              />
+              <button type="button" id="qtyPlusBtn" class="btn btn-tbk-outline" aria-label="Increase quantity">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compact Live Food Lookup Strip -->
+        <div id="itemLookupCard" class="tbk-lookup-card mb-2" aria-live="polite">
+          <span class="text-muted small">Type menu item # to preview food &amp; price</span>
+        </div>
+
+        <!-- Compact Cooking Note + 1-line Scrollable Chips -->
+        <div class="mb-2">
+          <input
+            type="text"
+            id="itemInstructionsInput"
+            class="form-control form-control-sm mb-2"
+            maxlength="140"
+            placeholder="Cooking note (optional, e.g. Extra spicy)"
+            aria-label="Cooking Instructions"
+            autocomplete="off"
+          />
+          <div class="tbk-chip-strip" id="quickInstructionChips">
+            <button type="button" class="tbk-chip-btn" data-note="Extra spicy">Extra spicy</button>
+            <button type="button" class="tbk-chip-btn" data-note="Less spicy">Less spicy</button>
+            <button type="button" class="tbk-chip-btn" data-note="No onion">No onion</button>
+            <button type="button" class="tbk-chip-btn" data-note="No mayonnaise">No mayo</button>
+            <button type="button" class="tbk-chip-btn" data-note="Extra sauce">Extra sauce</button>
+            <button type="button" class="tbk-chip-btn" data-note="Well cooked">Well cooked</button>
+          </div>
+        </div>
+
+        <button type="button" id="addItemBtn" class="btn btn-tbk-primary w-100 mt-1" disabled>
+          + Add Item
+        </button>
+      </div>
+    </div>
+
+    <!-- 2. Current Order & Payment -->
+    <div class="tbk-panel tbk-area-cart">
+      <div class="tbk-panel-header py-2 px-3">
+        <div class="d-flex align-items-center gap-2">
+          <h2 class="tbk-panel-title">Current Order</h2>
+          <span id="cartItemCountBadge" class="badge rounded-pill text-bg-dark">0 items</span>
+          <span id="restoredCartBadge" class="badge rounded-pill text-bg-warning d-none">Restored</span>
+        </div>
+        <button type="button" id="clearCartBtn" class="btn btn-sm btn-outline-danger py-1 px-2" disabled>
+          Clear
+        </button>
+      </div>
+
+      <div class="p-2 p-sm-3">
+        <div id="cartItemsContainer" class="mb-2">
+          <div class="text-center text-muted py-3 small">
+            No items added yet.
+          </div>
+        </div>
+
+        <!-- Collapsible Optional Customer & Order Note (clean & uncluttered) -->
+        <details id="optionalOrderDetails" class="tbk-optional-details mb-3">
+          <summary>Optional: Customer Name &amp; Order Note</summary>
+          <div class="row g-2 mt-2">
+            <div class="col-12 col-sm-6">
+              <input
+                type="text"
+                id="customerNameInput"
+                class="form-control form-control-sm"
+                maxlength="80"
+                placeholder="Customer name (optional)"
+                aria-label="Customer Name"
+                autocomplete="off"
+              />
+            </div>
+            <div class="col-12 col-sm-6">
+              <input
+                type="text"
+                id="overallInstructionsInput"
+                class="form-control form-control-sm"
+                maxlength="200"
+                placeholder="Overall order note (optional)"
+                aria-label="Overall Order Note"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+        </details>
+
+        <!-- Totals Summary -->
+        <div class="border-top pt-2 mb-3">
+          <div class="d-flex justify-content-between small text-muted mb-1">
+            <span>Subtotal</span>
+            <span id="cartSubtotalText">Rs.0</span>
+          </div>
+          <div class="tbk-grand-total-box">
+            <span class="fw-bold">TOTAL</span>
+            <span id="cartGrandTotalText" class="fs-4 fw-bold">Rs.0</span>
+          </div>
+        </div>
+
+        <!-- Payment Selection -->
+        <div class="mb-2">
+          <label class="form-label small fw-semibold mb-2 d-block">
+            Payment Method <span class="text-danger">*</span>
+          </label>
+          <div class="row g-2">
+            <div class="col-6">
+              <button type="button" id="payCashBtn" class="tbk-pay-btn" data-method="CASH">
+                Cash
+              </button>
+            </div>
+            <div class="col-6">
+              <button type="button" id="payUpiBtn" class="tbk-pay-btn" data-method="UPI">
+                UPI
+              </button>
+            </div>
+          </div>
+
+          <!-- Cash Details -->
+          <div id="cashDetailsBox" class="mt-2 p-2 rounded border bg-light d-none">
+            <div class="row g-2 align-items-center">
+              <div class="col-7">
+                <label for="cashReceivedInput" class="form-label small mb-1">Cash Received</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  id="cashReceivedInput"
+                  class="form-control form-control-sm"
+                  inputmode="numeric"
+                  placeholder="Exact cash"
+                />
+              </div>
+              <div class="col-5 text-end">
+                <div class="small text-muted">Change</div>
+                <div id="cashChangeText" class="fw-bold fs-6 text-dark">Rs.0</div>
+              </div>
+            </div>
+            <div class="mt-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <span class="small fw-semibold">Status:</span>
+              <div class="btn-group btn-group-sm" role="group">
+                <button type="button" id="cashStatusPaidBtn" class="btn btn-success active" style="min-height: 36px;">PAID</button>
+                <button type="button" id="cashStatusUnpaidBtn" class="btn btn-outline-secondary" style="min-height: 36px;">UNPAID</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- UPI Manual Confirmation -->
+          <div id="upiDetailsBox" class="mt-2 p-2 rounded border bg-light d-none">
+            <div class="small fw-semibold mb-2">
+              Confirm UPI payment received:
+            </div>
+            <div class="row g-2">
+              <div class="col-6">
+                <button type="button" id="upiStatusPaidBtn" class="btn btn-sm btn-outline-success w-100 fw-semibold" style="min-height: 38px;">
+                  UPI Paid
+                </button>
+              </div>
+              <div class="col-6">
+                <button type="button" id="upiStatusUnpaidBtn" class="btn btn-sm btn-outline-secondary w-100 fw-semibold" style="min-height: 38px;">
+                  Unpaid
+                </button>
+              </div>
+            </div>
+            <div id="upiConfirmHint" class="small text-warning mt-1 fw-semibold">
+              Select Paid or Unpaid before saving.
+            </div>
+          </div>
+        </div>
+
+        <div id="saveRetryBanner" class="alert alert-danger py-2 px-3 small mb-2 d-none"></div>
+
+        <!-- Desktop Save & Print -->
+        <div class="tbk-desktop-save-wrap mt-3">
+          <button type="button" id="savePrintBtn" class="btn btn-tbk-dark w-100 py-2 fs-6" disabled>
+            Save &amp; Print (F4)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Menu Reference (Searchable, Clean, Collapsible on Mobile) -->
+    <div class="tbk-panel tbk-area-menu">
+      <div class="tbk-panel-header py-2 px-3">
+        <div class="d-flex align-items-center gap-2">
+          <h3 class="tbk-panel-title">Menu Reference</h3>
+          <span id="menuSyncLabel" class="small text-muted">Syncing...</span>
+        </div>
+        <button type="button" id="refreshMenuBtn" class="btn btn-sm btn-tbk-outline py-1 px-2" style="min-height: 34px;">
+          Refresh
+        </button>
+      </div>
+      <div class="p-2 border-bottom">
+        <input
+          type="search"
+          id="menuRefSearchInput"
+          class="form-control form-control-sm"
+          placeholder="Search item # or name..."
+          autocomplete="off"
+        />
+      </div>
+      <div id="menuRefList" class="tbk-menu-ref-list"></div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,115 @@
+<section id="viewSales" class="tbk-view d-none">
+  <div class="tbk-panel mb-3">
+    <div class="tbk-panel-header flex-wrap">
+      <div>
+        <h2 class="tbk-panel-title">Owner Sales Dashboard</h2>
+        <div class="small text-muted" id="salesRangeLabel">Timezone: Asia/Kolkata</div>
+      </div>
+      <div class="d-flex flex-wrap gap-1 align-items-center">
+        <button type="button" class="btn btn-sm btn-tbk-outline sales-preset-btn active" data-preset="TODAY">Today</button>
+        <button type="button" class="btn btn-sm btn-tbk-outline sales-preset-btn" data-preset="YESTERDAY">Yesterday</button>
+        <button type="button" class="btn btn-sm btn-tbk-outline sales-preset-btn" data-preset="LAST_7_DAYS">Last 7 Days</button>
+        <button type="button" class="btn btn-sm btn-tbk-outline sales-preset-btn" data-preset="THIS_MONTH">This Month</button>
+        <button type="button" class="btn btn-sm btn-tbk-outline sales-preset-btn" data-preset="CUSTOM">Custom</button>
+      </div>
+    </div>
+    <div class="p-3">
+      <div id="salesCustomRangeBar" class="row g-2 mb-3 d-none">
+        <div class="col-12 col-sm-5 col-md-3">
+          <input type="date" id="salesDateFrom" class="form-control" aria-label="Sales from date" />
+        </div>
+        <div class="col-12 col-sm-5 col-md-3">
+          <input type="date" id="salesDateTo" class="form-control" aria-label="Sales to date" />
+        </div>
+        <div class="col-12 col-sm-2 col-md-2">
+          <button type="button" id="salesApplyCustomBtn" class="btn btn-tbk-primary w-100">Go</button>
+        </div>
+      </div>
+
+      <!-- KPI Grid -->
+      <div class="row g-2 mb-3" id="salesKpiGrid">
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">Collected Revenue</div>
+            <div class="tbk-kpi-value text-success" id="kpiCollectedRevenue">Rs.0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">Valid Order Value</div>
+            <div class="tbk-kpi-value" id="kpiValidOrderValue">Rs.0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">Valid Orders</div>
+            <div class="tbk-kpi-value" id="kpiValidOrders">0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">Avg Order Value</div>
+            <div class="tbk-kpi-value" id="kpiAvgOrderValue">Rs.0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">Cash Collections</div>
+            <div class="tbk-kpi-value" id="kpiCashCollections">Rs.0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">UPI Collections</div>
+            <div class="tbk-kpi-value" id="kpiUpiCollections">Rs.0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">Unpaid Order Value</div>
+            <div class="tbk-kpi-value text-warning" id="kpiUnpaidValue">Rs.0</div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg-3">
+          <div class="tbk-kpi-card">
+            <div class="tbk-kpi-label">Items Sold / Cancelled</div>
+            <div class="tbk-kpi-value" id="kpiItemsAndCancelled">0 / 0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Refund Breakdown Strip -->
+      <div id="salesRefundNote" class="small text-muted mb-3"></div>
+
+      <!-- Lightweight Charts -->
+      <div class="row g-3 mb-3">
+        <div class="col-md-4">
+          <div class="tbk-panel p-3 h-100">
+            <h3 class="h6 fw-bold mb-3">Cash vs UPI Collections</h3>
+            <div id="chartCashVsUpi"></div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="tbk-panel p-3 h-100">
+            <h3 class="h6 fw-bold mb-3">Daily Sales Trend</h3>
+            <div id="chartDailySales"></div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="tbk-panel p-3 h-100">
+            <h3 class="h6 fw-bold mb-3">Popular Food Items</h3>
+            <div id="chartPopularItems"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bestselling Food Summary Table -->
+      <div class="tbk-panel">
+        <div class="tbk-panel-header">
+          <h3 class="tbk-panel-title">Bestselling Food Summary</h3>
+        </div>
+        <div class="p-3" id="topSellingTableContainer"></div>
+      </div>
+    </div>
+  </div>
+</section>

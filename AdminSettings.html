@@ -1,0 +1,223 @@
+<section id="viewSettings" class="tbk-view d-none">
+  <div class="tbk-panel p-3 mb-3 d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-2">
+    <div>
+      <h2 class="h6 fw-bold mb-0">Admin Console — The Buddies Kitchen</h2>
+      <div class="small text-muted">Manage bill serial resets, staff credentials, restaurant settings, and sales reports.</div>
+    </div>
+    <div class="d-grid d-sm-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-sm btn-tbk-primary" data-view="sales" style="min-height: 40px;">Sales Dashboard</button>
+      <button type="button" class="btn btn-sm btn-tbk-dark" data-view="billing" style="min-height: 40px;">Go to Ordering Page</button>
+      <button type="button" class="btn btn-sm btn-tbk-outline" data-view="history" style="min-height: 40px;">Bill History</button>
+    </div>
+  </div>
+  <div class="row g-3">
+    <!-- Manual Serial Number Reset -->
+    <div class="col-lg-6">
+      <div class="tbk-panel h-100">
+        <div class="tbk-panel-header">
+          <h2 class="tbk-panel-title">Bill Number Counter &amp; Reset</h2>
+          <button type="button" id="resetBillNumberBtn" class="btn btn-sm btn-danger fw-bold">
+            Reset Bill Number
+          </button>
+        </div>
+        <div class="p-3">
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <div class="tbk-kpi-card">
+                <div class="tbk-kpi-label">Current Session</div>
+                <div class="fw-bold fs-6 mt-1" id="counterCurrentSession">-</div>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="tbk-kpi-card">
+                <div class="tbk-kpi-label">Next Expected Bill</div>
+                <div class="fw-bold fs-5 mt-1 text-dark" id="counterNextBill">001</div>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="tbk-kpi-card">
+                <div class="tbk-kpi-label">Last Allocated Bill</div>
+                <div class="fw-bold fs-6 mt-1" id="counterLastBill">None</div>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="tbk-kpi-card">
+                <div class="tbk-kpi-label">Last Reset</div>
+                <div class="small fw-semibold mt-1" id="counterLastReset">Never</div>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="h6 fw-bold mb-2">Reset History</h3>
+          <div id="resetHistoryContainer" class="small"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Restaurant & Receipt Settings -->
+    <div class="col-lg-6">
+      <div class="tbk-panel h-100">
+        <div class="tbk-panel-header">
+          <h2 class="tbk-panel-title">Restaurant &amp; Receipt Settings</h2>
+        </div>
+        <div class="p-3">
+          <form id="restaurantSettingsForm">
+            <div class="mb-2">
+              <label for="settingRestaurantName" class="form-label small fw-semibold mb-1">Restaurant Name</label>
+              <input type="text" id="settingRestaurantName" class="form-control" maxlength="100" required />
+            </div>
+            <div class="mb-2">
+              <label for="settingAddress" class="form-label small fw-semibold mb-1">Restaurant Address</label>
+              <input type="text" id="settingAddress" class="form-control" maxlength="200" placeholder="Optional — printed on Customer Bill" />
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-12 col-sm-6">
+                <label for="settingContact" class="form-label small fw-semibold mb-1">Contact Number</label>
+                <input type="text" id="settingContact" class="form-control" maxlength="40" placeholder="Optional" />
+              </div>
+              <div class="col-12 col-sm-6">
+                <label for="settingPaperWidth" class="form-label small fw-semibold mb-1">Receipt Paper Width</label>
+                <select id="settingPaperWidth" class="form-select">
+                  <option value="58mm">58mm (Thermal Default)</option>
+                  <option value="80mm">80mm (Wide Thermal)</option>
+                </select>
+              </div>
+            </div>
+            <div class="mb-2">
+              <label for="settingFooter" class="form-label small fw-semibold mb-1">Receipt Footer</label>
+              <input type="text" id="settingFooter" class="form-control" maxlength="160" />
+            </div>
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-sm-6">
+                <label for="settingRefreshSec" class="form-label small fw-semibold mb-1">Menu Auto-Refresh (sec)</label>
+                <input type="number" id="settingRefreshSec" class="form-control" min="15" max="3600" inputmode="numeric" />
+              </div>
+              <div class="col-12 col-sm-6">
+                <label for="settingPrintAdapter" class="form-label small fw-semibold mb-1">Print Mode</label>
+                <select id="settingPrintAdapter" class="form-select">
+                  <option value="BROWSER">Browser Print Dialog</option>
+                  <option value="USB_THERMAL_FUTURE">USB Thermal Bridge (Future)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-check form-switch mb-3">
+              <input class="form-check-input" type="checkbox" id="settingDemoMode" />
+              <label class="form-check-label small fw-semibold" for="settingDemoMode">
+                Demo / Development Mode Indicator
+              </label>
+            </div>
+            <button type="submit" id="saveSettingsBtn" class="btn btn-tbk-primary w-100">
+              Save Restaurant Settings
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Staff Management -->
+    <div class="col-lg-8">
+      <div class="tbk-panel">
+        <div class="tbk-panel-header">
+          <h2 class="tbk-panel-title">Staff Access &amp; Roles</h2>
+          <button type="button" id="addStaffBtn" class="btn btn-sm btn-tbk-dark">Add / Edit Staff</button>
+        </div>
+        <div class="p-3" id="staffListContainer"></div>
+      </div>
+    </div>
+
+    <!-- System Maintenance -->
+    <div class="col-lg-4">
+      <div class="tbk-panel">
+        <div class="tbk-panel-header">
+          <h2 class="tbk-panel-title">System &amp; Sheets Maintenance</h2>
+        </div>
+        <div class="p-3 d-flex flex-column gap-2">
+          <button type="button" id="verifySheetsBtn" class="btn btn-tbk-outline btn-sm">
+            Verify / Initialize Sheets
+          </button>
+          <button type="button" id="recoverOrdersBtn" class="btn btn-tbk-outline btn-sm">
+            Recover Incomplete Orders
+          </button>
+          <div id="maintenanceStatusBox" class="small text-muted mt-1"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Reset Bill Number Confirmation Modal -->
+<div class="modal fade" id="resetConfirmModal" tabindex="-1" aria-labelledby="resetConfirmModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white py-2">
+        <h5 class="modal-title fs-6 fw-bold" id="resetConfirmModalLabel">Reset Bill Number</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="fw-semibold mb-2">
+          Are you sure you want to reset the bill number? The next successful order will start from 001. Previous bills and sales records will remain unchanged.
+        </p>
+        <p class="small text-muted mb-0">
+          This starts a new centralized billing session without deleting any orders or altering revenue reports.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" id="confirmResetBillBtn" class="btn btn-sm btn-danger fw-bold">Yes, Reset Bill Number</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Staff Modal -->
+<div class="modal fade" id="staffModal" tabindex="-1" aria-labelledby="staffModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-dark text-white py-2">
+        <h5 class="modal-title fs-6 fw-bold" id="staffModalLabel">Staff Account</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form id="staffForm" autocomplete="off">
+        <div class="modal-body">
+          <div class="mb-2">
+            <label for="staffFormId" class="form-label small fw-semibold">Staff ID</label>
+            <input type="text" id="staffFormId" class="form-control form-control-sm" placeholder="e.g. STAFF-02" required />
+          </div>
+          <div class="mb-2">
+            <label for="staffFormName" class="form-label small fw-semibold">Staff Name</label>
+            <input type="text" id="staffFormName" class="form-control form-control-sm" placeholder="Full Name" required />
+          </div>
+          <div class="mb-2">
+            <label for="staffFormEmail" class="form-label small fw-semibold">Google Email (Optional SSO)</label>
+            <input type="email" id="staffFormEmail" class="form-control form-control-sm" placeholder="staff@gmail.com" />
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label for="staffFormRole" class="form-label small fw-semibold">Role</label>
+              <select id="staffFormRole" class="form-select form-select-sm">
+                <option value="STAFF">Billing Staff</option>
+                <option value="ADMIN">Admin</option>
+              </select>
+            </div>
+            <div class="col-6 d-flex align-items-end">
+              <div class="form-check form-switch mb-1">
+                <input class="form-check-input" type="checkbox" id="staffFormActive" checked />
+                <label class="form-check-label small fw-semibold" for="staffFormActive">Active</label>
+              </div>
+            </div>
+          </div>
+          <div class="mb-1">
+            <label for="staffFormPassword" class="form-label small fw-semibold">
+              Set / Reset Password or PIN <span class="text-muted fw-normal">(leave blank to keep existing)</span>
+            </label>
+            <input type="password" id="staffFormPassword" class="form-control form-control-sm" minlength="4" maxlength="128" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="saveStaffBtn" class="btn btn-sm btn-tbk-primary">Save Staff</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,12 @@
+node_modules/**
+tests/**
+documentation/**
+package.json
+package-lock.json
+README.md
+.git/**
+.gitignore
+.clasp.json
+.clasp.json.example
+**/*.md
+**/*.log

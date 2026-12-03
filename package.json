@@ -1,0 +1,15 @@
+{
+  "name": "the-buddies-kitchen-pos",
+  "version": "1.0.0",
+  "description": "The Buddies Kitchen — Smart POS Billing System V1.0 (Google Apps Script)",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "preview": "node tests/local-preview.js"
+  },
+  "keywords": [
+    "pos",
+    "google-apps-script",
+    "the-buddies-kitchen"
+  ]
+}
