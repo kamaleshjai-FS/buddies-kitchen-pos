@@ -155,20 +155,14 @@ function issueSessionToken_(staff, authMethod) {
 }
 
 /**
- * Returns public auth bootstrap info (never leaks secrets or user lists).
+ * Returns public auth bootstrap info (never leaks secrets, user lists, or auto-login tokens).
  */
 function getAuthBootstrapState() {
-  var googleStaff = getGoogleIdentityMatch_();
   var needsInitialSetup = !hasAnyConfiguredCredentials_();
-  var googleSession = null;
-  if (googleStaff) {
-    googleSession = issueSessionToken_(googleStaff, 'GOOGLE_IDENTITY');
-    logSystemEvent_('AUTH_GOOGLE_SSO', googleStaff.staffId, googleStaff.staffId, 'SUCCESS', '');
-  }
   return {
     ok: true,
     needsInitialAdminSetup: needsInitialSetup,
-    googleSession: googleSession
+    googleSession: null
   };
 }
 
@@ -203,23 +197,11 @@ function completeInitialAdminSetup(adminStaffId, newPassword) {
 }
 
 /**
- * Authenticates staff using Staff_ID or Authorized_Identity + password,
- * OR via verified Google Identity if no password provided and Google email matches.
+ * Authenticates staff strictly using Staff_ID or Authorized_Identity + password.
  */
 function authenticateStaff(identifier, password) {
   var cleanId = sanitizeText_(identifier, 120);
   var rawPwd = String(password || '');
-
-  // Optional Google Identity SSO path
-  if (!cleanId && !rawPwd) {
-    var googleStaff = getGoogleIdentityMatch_();
-    if (googleStaff) {
-      var ssoSession = issueSessionToken_(googleStaff, 'GOOGLE_IDENTITY');
-      logSystemEvent_('AUTH_LOGIN', googleStaff.staffId, googleStaff.staffId, 'SUCCESS', 'Google Identity');
-      return { ok: true, session: ssoSession };
-    }
-    throwAppError_('AUTH_REQUIRED', 'Please enter your Staff ID and Password.', false);
-  }
 
   if (!cleanId || !rawPwd) {
     throwAppError_('INVALID_CREDENTIALS', 'Staff ID and Password are required.', false);

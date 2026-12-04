@@ -211,7 +211,7 @@ describe('The Buddies Kitchen POS — Browser E2E & Responsive UI Suite', () => 
   });
 
   it('completes real billing, keyboard shortcuts, receipts, history reprint, sales dashboard, reset, offline guard, and all responsive viewports', async () => {
-    const env = createGasSandbox();
+    const env = createGasSandbox({ activeUserEmail: 'owner@thebuddieskitchen.in' });
     env.ctx.initializeSpreadsheet({ demoMode: true });
     const srv = await startPosTestServer(env);
     httpServer = srv.server;
@@ -231,13 +231,16 @@ describe('The Buddies Kitchen POS — Browser E2E & Responsive UI Suite', () => 
     });
 
     await cdp.send('Page.navigate', { url: srv.url });
-    // Wait until standard login form becomes visible
+    // Wait until standard login form becomes visible and confirm it never auto-opens without credentials
     await cdp.evaluate(`return new Promise((resolve) => {
       const iv = setInterval(() => {
         const f = document.getElementById('staffLoginForm');
         if (f && !f.classList.contains('d-none')) { clearInterval(iv); resolve(true); }
       }, 50);
     })`);
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(await cdp.evaluate(`return document.getElementById('tbkLoginView').classList.contains('d-none')`), false);
+    assert.equal(await cdp.evaluate(`return document.getElementById('tbkAppShell').classList.contains('d-none')`), true);
 
     // Verify browser password saving is disabled & no passwords exist in HTML/storage
     const secCheck = await cdp.evaluate(`return {

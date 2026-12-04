@@ -281,11 +281,6 @@
     if (pwdEl) pwdEl.value = '';
     runGas('getAuthBootstrapState')
       .then(function (boot) {
-        if (boot.googleSession && boot.googleSession.token) {
-          return runGas('getInitialPosBundle', boot.googleSession.token).then(function (bundle) {
-            applySessionAndBoot(boot.googleSession.token, bundle);
-          });
-        }
         var setupPanel = document.getElementById('initialSetupPanel');
         var loginForm = document.getElementById('staffLoginForm');
         if (boot.needsInitialAdminSetup) {
@@ -1785,18 +1780,6 @@
     window.addEventListener('offline', updateConnectionUI);
 
     document.getElementById('staffLoginForm').addEventListener('submit', handleLoginSubmit);
-    document.getElementById('googleSsoBtn').addEventListener('click', function () {
-      showLoginError('');
-      runGas('authenticateStaff', '', '')
-        .then(function (authRes) {
-          return runGas('getInitialPosBundle', authRes.session.token).then(function (bundle) {
-            applySessionAndBoot(authRes.session.token, bundle);
-          });
-        })
-        .catch(function (err) {
-          showLoginError(err.message || 'Google Identity sign-in is not linked to an active staff account.');
-        });
-    });
     document.getElementById('initialSetupForm').addEventListener('submit', handleInitialSetupSubmit);
     document.getElementById('logoutBtn').addEventListener('click', handleLogout);
 

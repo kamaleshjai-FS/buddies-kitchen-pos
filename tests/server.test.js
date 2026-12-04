@@ -87,11 +87,11 @@ describe('The Buddies Kitchen POS — Server Suite', () => {
     ctx.logoutStaff(newStaffToken);
     assert.equal(parseError(() => ctx.getMenu(newStaffToken)).code, 'SESSION_REVOKED');
 
-    // Google identity SSO works when email matches active Staff
+    // Never auto-logins via Google email without explicit Staff ID + Password
     env.setActiveUserEmail('owner@thebuddieskitchen.in');
     const boot = ctx.getAuthBootstrapState();
-    assert.equal(boot.googleSession.staff.staffId, 'ADMIN-TBK');
-    assert.ok(ctx.getMenu(boot.googleSession.token).ok);
+    assert.equal(boot.googleSession, null);
+    assert.equal(parseError(() => ctx.authenticateStaff('', '')).code, 'INVALID_CREDENTIALS');
     assert.ok(ctx.getBillingSettings(adminToken).ok);
     assert.ok(scriptProps.get('AUTH_HMAC_SECRET'));
   });
