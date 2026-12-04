@@ -2,23 +2,38 @@
 <div class="modal fade" id="receiptModal" tabindex="-1" aria-labelledby="receiptModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-fullscreen-sm-down">
     <div class="modal-content">
-      <div class="modal-header bg-dark text-white py-2">
-        <h5 class="modal-title fs-6 fw-bold" id="receiptModalLabel">Receipt Preview &amp; Print</h5>
+      <div class="modal-header bg-dark text-white py-2 px-3">
+        <h5 class="modal-title fs-6 fw-bold mb-0" id="receiptModalLabel">Receipt Preview &amp; Print</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body p-2 p-sm-3">
         <div id="receiptPrintStatusNote" class="alert alert-info py-2 px-3 small mb-2 d-none"></div>
         <div class="tbk-receipt-preview-stage" id="receiptPreviewStage"></div>
       </div>
-      <div class="modal-footer d-flex flex-wrap justify-content-between gap-2">
-        <div class="d-flex flex-wrap gap-2">
-          <button type="button" id="printBothBtn" class="btn btn-tbk-dark btn-sm">Print Both Bills</button>
-          <button type="button" id="printCustomerBtn" class="btn btn-tbk-outline btn-sm">Print Customer Bill</button>
-          <button type="button" id="printKotBtn" class="btn btn-tbk-outline btn-sm">Print Kitchen Ticket</button>
+      <div class="modal-footer tbk-receipt-footer p-2 p-sm-3">
+        <!-- Primary Hero Print Action: Clearly Larger Than All Other Buttons -->
+        <button type="button" id="printBothBtn" class="btn btn-tbk-primary tbk-print-both-btn w-100">
+          Print Both Bills
+        </button>
+
+        <!-- Secondary Individual Print Buttons: Clean Equal 2-Column Alignment -->
+        <div class="tbk-receipt-btn-grid">
+          <button type="button" id="printCustomerBtn" class="btn btn-tbk-dark tbk-print-sub-btn">
+            Print Customer Bill
+          </button>
+          <button type="button" id="printKotBtn" class="btn btn-tbk-dark tbk-print-sub-btn">
+            Print Kitchen Ticket
+          </button>
         </div>
-        <div class="d-flex gap-2">
-          <button type="button" id="confirmPrintedBtn" class="btn btn-success btn-sm">Confirm Printed</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+
+        <!-- Confirmation & Close Row -->
+        <div class="tbk-receipt-btn-grid">
+          <button type="button" id="confirmPrintedBtn" class="btn btn-success btn-sm tbk-print-meta-btn">
+            Confirm Printed
+          </button>
+          <button type="button" class="btn btn-outline-secondary btn-sm tbk-print-meta-btn" data-bs-dismiss="modal">
+            Close
+          </button>
         </div>
       </div>
     </div>

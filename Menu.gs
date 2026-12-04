@@ -8,7 +8,7 @@
  * Validates duplicate item numbers, missing names, and invalid prices.
  */
 function loadValidatedMenuInternal_() {
-  var table = readSheetRows_(TBK_CONSTANTS.SHEETS.MENU);
+  var table = readSheetRows_(TBK_CONSTANTS.SHEETS.MENU, true);
   var items = [];
   var itemMap = {};
   var seenNumbers = {};

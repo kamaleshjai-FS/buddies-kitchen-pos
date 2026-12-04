@@ -178,8 +178,6 @@ function saveOrder(token, orderInput) {
 
   var validated = validateOrderInternal_(orderInput);
   var payloadHash = computeOrderPayloadHash_(validated);
-  var settings = getSettingsMapInternal_();
-  var timezone = settings.business_timezone || TBK_CONSTANTS.DEFAULT_TIMEZONE;
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(TBK_CONSTANTS.LOCK_TIMEOUT_MS)) {
@@ -194,20 +192,42 @@ function saveOrder(token, orderInput) {
   var pendingPropKey = 'PENDING_TX_' + idempotencyKey;
 
   try {
-    var ordersTable = readSheetRows_(TBK_CONSTANTS.SHEETS.ORDERS);
-    var itemsTable = readSheetRows_(TBK_CONSTANTS.SHEETS.ORDER_ITEMS);
+    var settingsState = readSettingsStateInternal_();
+    var settings = settingsState.map;
+    var timezone = settings.business_timezone || TBK_CONSTANTS.DEFAULT_TIMEZONE;
 
-    // 1. Check existing Orders sheet for same Idempotency_Key
-    var existingOrderRow = null;
-    for (var i = 0; i < ordersTable.rows.length; i++) {
-      var rowData = ordersTable.rows[i].data;
-      if (String(rowData.Idempotency_Key || '').trim() === idempotencyKey) {
-        existingOrderRow = ordersTable.rows[i];
-        break;
+    var ordersSheet = getSheetOrThrow_(TBK_CONSTANTS.SHEETS.ORDERS);
+    var ordersHeaderMap = getHeaderMap_(ordersSheet);
+    var ordersLastRow = ordersSheet.getLastRow();
+    var idemColIdx = ordersHeaderMap.indexByName.Idempotency_Key + 1;
+
+    // 1. Fast 1-column scan for existing Idempotency_Key
+    var existingRowNum = 0;
+    if (ordersLastRow >= 2 && idemColIdx >= 1) {
+      var idemValues = ordersSheet.getRange(2, idemColIdx, ordersLastRow - 1, 1).getValues();
+      for (var i = 0; i < idemValues.length; i++) {
+        if (String(idemValues[i][0] || '').trim() === idempotencyKey) {
+          existingRowNum = i + 2;
+          break;
+        }
       }
     }
 
-    if (existingOrderRow) {
+    if (existingRowNum > 0) {
+      var rowValues = ordersSheet.getRange(existingRowNum, 1, 1, ordersHeaderMap.headers.length).getValues()[0];
+      var existingData = {};
+      var existingDisp = {};
+      for (var h = 0; h < ordersHeaderMap.headers.length; h++) {
+        var cName = String(ordersHeaderMap.headers[h] || '').trim();
+        if (cName) {
+          var cVal = rowValues[h];
+          existingData[cName] = cVal;
+          existingDisp[cName] = cVal === null || cVal === undefined ? '' : (cVal instanceof Date ? cVal.toISOString() : String(cVal));
+        }
+      }
+      var existingOrderRow = { rowNumber: existingRowNum, data: existingData, display: existingDisp };
+      var itemsTable = readSheetRows_(TBK_CONSTANTS.SHEETS.ORDER_ITEMS);
+
       var existingHash = String(existingOrderRow.data.Payload_Hash || '').trim();
       if (existingHash && existingHash !== payloadHash) {
         throwAppError_(
@@ -276,7 +296,7 @@ function saveOrder(token, orderInput) {
     }
 
     if (!allocation) {
-      allocation = allocateBillNumberLocked_();
+      allocation = allocateBillNumberLocked_(settingsState);
       orderId = generateUuid_();
       props.setProperty(
         pendingPropKey,
@@ -326,8 +346,8 @@ function saveOrder(token, orderInput) {
       Updated_At: nowIso
     };
 
-    var orderRowArray = buildRowArray_(ordersTable.headerMap.headers, orderRecord);
-    var insertedOrderRowNum = appendRowsBatch_(ordersTable.sheet, [orderRowArray], [1, 2, 3, 4]);
+    var orderRowArray = buildRowArray_(ordersHeaderMap.headers, orderRecord);
+    var insertedOrderRowNum = appendRowsBatch_(ordersSheet, [orderRowArray], null, true);
 
     // Optional test/fault-injection hook for verifying partial-failure recovery safely
     if (orderInput._simulatePartialFailureAfterOrderWrite === true && parseBoolean_(settings.demo_mode)) {
@@ -335,6 +355,10 @@ function saveOrder(token, orderInput) {
     }
 
     // 4. Write Order_Items rows in one batch
+    var itemsSheet = getSheetOrThrow_(TBK_CONSTANTS.SHEETS.ORDER_ITEMS);
+    var itemsHeaders = typeof TBK_SHEET_SCHEMAS !== 'undefined' && TBK_SHEET_SCHEMAS.Order_Items
+      ? TBK_SHEET_SCHEMAS.Order_Items
+      : getHeaderMap_(itemsSheet).headers;
     var itemRowsToAppend = [];
     var dtoItems = [];
     for (var j = 0; j < validated.items.length; j++) {
@@ -353,7 +377,7 @@ function saveOrder(token, orderInput) {
         Cooking_Instructions: sanitizeForSheet_(item.cookingInstructions, TBK_CONSTANTS.MAX_INSTRUCTION_LEN),
         Created_At: nowIso
       };
-      itemRowsToAppend.push(buildRowArray_(itemsTable.headerMap.headers, itemRec));
+      itemRowsToAppend.push(buildRowArray_(itemsHeaders, itemRec));
       dtoItems.push({
         orderItemId: orderItemId,
         itemNumber: item.itemNumber,
@@ -364,12 +388,12 @@ function saveOrder(token, orderInput) {
         cookingInstructions: item.cookingInstructions
       });
     }
-    appendRowsBatch_(itemsTable.sheet, itemRowsToAppend, [1, 2, 3, 4, 5]);
+    appendRowsBatch_(itemsSheet, itemRowsToAppend, null, true);
 
     // 5. Commit Orders row atomically via batchUpdateSheetRanges_
     var ss = getSpreadsheet_();
-    var commitColIdx = ordersTable.headerMap.indexByName.Commit_Status + 1;
-    var updatedAtColIdx = ordersTable.headerMap.indexByName.Updated_At + 1;
+    var commitColIdx = ordersHeaderMap.indexByName.Commit_Status + 1;
+    var updatedAtColIdx = ordersHeaderMap.indexByName.Updated_At + 1;
     var commitColLetter = colIndexToLetter_(commitColIdx);
     var updatedAtColLetter = colIndexToLetter_(updatedAtColIdx);
     var commitTime = nowIso_();

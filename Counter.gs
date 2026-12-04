@@ -8,8 +8,9 @@
  * Allocates the next sequential bill number under an already-held ScriptLock.
  * Never resets automatically; continues past 999 -> 1000.
  */
-function allocateBillNumberLocked_() {
-  var settings = getSettingsMapInternal_();
+function allocateBillNumberLocked_(preReadSettingsState) {
+  var settingsState = preReadSettingsState || readSettingsStateInternal_();
+  var settings = settingsState.map;
   var props = PropertiesService.getScriptProperties();
 
   var sessionId = settings.current_session_id || props.getProperty('TBK_CURRENT_SESSION_ID') || 'SESSION-0001';
@@ -40,7 +41,8 @@ function allocateBillNumberLocked_() {
       last_allocated_bill_number: String(allocatedNum),
       next_bill_number: String(newNextNum)
     },
-    'COUNTER_ALLOCATOR'
+    'COUNTER_ALLOCATOR',
+    settingsState
   );
 
   return {

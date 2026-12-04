@@ -90,19 +90,26 @@ function parseAppError_(err) {
   };
 }
 
+var _tbkExecCache = {
+  ssKey: null,
+  ss: null,
+  sheets: {}
+};
+
 /**
  * Resolves the target Google Spreadsheet using Script Property SPREADSHEET_ID
- * or the container-bound active spreadsheet.
+ * or the container-bound active spreadsheet (cached per execution).
  */
 function getSpreadsheet_() {
   var props = PropertiesService.getScriptProperties();
   var configuredId = props.getProperty('SPREADSHEET_ID');
-  var ss = null;
-  if (configuredId && String(configuredId).trim() !== '') {
-    ss = SpreadsheetApp.openById(String(configuredId).trim());
-  } else {
-    ss = SpreadsheetApp.getActiveSpreadsheet();
+  var key = configuredId && String(configuredId).trim() !== '' ? String(configuredId).trim() : '__ACTIVE__';
+  if (_tbkExecCache.ss && _tbkExecCache.ssKey === key) {
+    return _tbkExecCache.ss;
   }
+  var ss = key !== '__ACTIVE__'
+    ? SpreadsheetApp.openById(key)
+    : SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) {
     throwAppError_(
       'SPREADSHEET_NOT_CONFIGURED',
@@ -110,14 +117,20 @@ function getSpreadsheet_() {
       false
     );
   }
+  _tbkExecCache.ssKey = key;
+  _tbkExecCache.ss = ss;
+  _tbkExecCache.sheets = {};
   return ss;
 }
 
 /**
- * Gets a named sheet or throws a structured error.
+ * Gets a named sheet or throws a structured error (cached per execution).
  */
 function getSheetOrThrow_(sheetName) {
   var ss = getSpreadsheet_();
+  if (_tbkExecCache.sheets[sheetName]) {
+    return _tbkExecCache.sheets[sheetName];
+  }
   var sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
     throwAppError_(
@@ -126,6 +139,7 @@ function getSheetOrThrow_(sheetName) {
       false
     );
   }
+  _tbkExecCache.sheets[sheetName] = sheet;
   return sheet;
 }
 
@@ -149,22 +163,33 @@ function getHeaderMap_(sheet) {
 }
 
 /**
- * Reads all data rows of a sheet as objects keyed by column header.
+ * Reads all rows (header + data) in a single spreadsheet read for speed.
+ * Pass includeDisplayValues = true only when display string formatting (e.g. Menu leading zeros) is required.
  */
-function readSheetRows_(sheetName) {
+function readSheetRows_(sheetName, includeDisplayValues) {
   var sheet = getSheetOrThrow_(sheetName);
   var lastRow = sheet.getLastRow();
   var lastCol = sheet.getLastColumn();
-  if (lastRow < 2 || lastCol < 1) {
-    return { sheet: sheet, headerMap: getHeaderMap_(sheet), rows: [] };
+  if (lastRow < 1 || lastCol < 1) {
+    return { sheet: sheet, headerMap: { headers: [], indexByName: {} }, rows: [] };
   }
-  var headerMap = getHeaderMap_(sheet);
-  var values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  var displayValues = sheet.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues();
+  var allValues = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+  var headers = allValues[0];
+  var indexByName = {};
+  for (var i = 0; i < headers.length; i++) {
+    var key = String(headers[i] || '').trim();
+    if (key) indexByName[key] = i;
+  }
+  var headerMap = { headers: headers, indexByName: indexByName };
+  if (lastRow < 2) {
+    return { sheet: sheet, headerMap: headerMap, rows: [] };
+  }
+
+  var displayAll = includeDisplayValues ? sheet.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues() : null;
   var rows = [];
-  for (var r = 0; r < values.length; r++) {
-    var rowArr = values[r];
-    var dispArr = displayValues[r];
+  for (var r = 1; r < allValues.length; r++) {
+    var rowArr = allValues[r];
+    var dispArr = displayAll ? displayAll[r - 1] : null;
     var isEmpty = true;
     for (var c = 0; c < rowArr.length; c++) {
       if (rowArr[c] !== '' && rowArr[c] !== null && rowArr[c] !== undefined) {
@@ -175,15 +200,20 @@ function readSheetRows_(sheetName) {
     if (isEmpty) continue;
     var obj = {};
     var displayObj = {};
-    for (var h = 0; h < headerMap.headers.length; h++) {
-      var colName = String(headerMap.headers[h] || '').trim();
+    for (var h = 0; h < headers.length; h++) {
+      var colName = String(headers[h] || '').trim();
       if (colName) {
-        obj[colName] = rowArr[h];
-        displayObj[colName] = dispArr[h];
+        var cell = rowArr[h];
+        obj[colName] = cell;
+        if (dispArr) {
+          displayObj[colName] = dispArr[h];
+        } else {
+          displayObj[colName] = cell === null || cell === undefined ? '' : (cell instanceof Date ? cell.toISOString() : String(cell));
+        }
       }
     }
     rows.push({
-      rowNumber: r + 2,
+      rowNumber: r + 1,
       data: obj,
       display: displayObj
     });
@@ -204,15 +234,15 @@ function buildRowArray_(headers, record) {
 }
 
 /**
- * Appends one or more rows in a single batch write, enforcing plain-text formatting
- * on specified 1-based column indices to preserve leading zeros.
+ * Appends one or more rows in a single batch write.
+ * Set skipFormat = true when the target sheet columns already have '@' plain-text formatting from Setup.gs.
  */
-function appendRowsBatch_(sheet, rowArrays, textColumnsOneBased) {
+function appendRowsBatch_(sheet, rowArrays, textColumnsOneBased, skipFormat) {
   if (!rowArrays || rowArrays.length === 0) return 0;
   var startRow = Math.max(sheet.getLastRow() + 1, 2);
   var numRows = rowArrays.length;
   var numCols = rowArrays[0].length;
-  if (textColumnsOneBased && textColumnsOneBased.length > 0) {
+  if (!skipFormat && textColumnsOneBased && textColumnsOneBased.length > 0) {
     for (var i = 0; i < textColumnsOneBased.length; i++) {
       var colIdx = textColumnsOneBased[i];
       if (colIdx >= 1 && colIdx <= numCols) {
@@ -512,8 +542,10 @@ function computeOrderPayloadHash_(orderInput) {
 function logSystemEvent_(eventType, referenceId, staffId, status, errorMessage) {
   try {
     var sheet = getSheetOrThrow_(TBK_CONSTANTS.SHEETS.SYSTEM_LOGS);
-    var headerMap = getHeaderMap_(sheet);
-    var row = buildRowArray_(headerMap.headers, {
+    var headers = typeof TBK_SHEET_SCHEMAS !== 'undefined' && TBK_SHEET_SCHEMAS.System_Logs
+      ? TBK_SHEET_SCHEMAS.System_Logs
+      : getHeaderMap_(sheet).headers;
+    var row = buildRowArray_(headers, {
       Log_ID: 'LOG-' + generateUuid_().substring(0, 12).toUpperCase(),
       Event_Type: sanitizeText_(eventType, 60),
       Reference_ID: sanitizeForSheet_(referenceId || '', 64),
@@ -522,7 +554,7 @@ function logSystemEvent_(eventType, referenceId, staffId, status, errorMessage) 
       Error_Message: sanitizeForSheet_(errorMessage || '', 300),
       Created_At: nowIso_()
     });
-    appendRowsBatch_(sheet, [row], [1, 3, 4]);
+    appendRowsBatch_(sheet, [row], null, true);
   } catch (e) {
     // Audit logging must never crash caller or leak details
     if (typeof Logger !== 'undefined' && Logger.log) {

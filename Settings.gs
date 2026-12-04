@@ -45,9 +45,10 @@ function getSettingsMapInternal_() {
 
 /**
  * Batch updates/inserts multiple Setting_Key rows safely.
+ * Pass optional preReadState to avoid a redundant Settings sheet read under ScriptLock.
  */
-function writeSettingsKeysBatch_(keyValuePairs, actorLabel) {
-  var state = readSettingsStateInternal_();
+function writeSettingsKeysBatch_(keyValuePairs, actorLabel, preReadState) {
+  var state = preReadState || readSettingsStateInternal_();
   var ss = getSpreadsheet_();
   var now = nowIso_();
   var rangeEntries = [];

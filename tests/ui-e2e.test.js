@@ -397,6 +397,45 @@ describe('The Buddies Kitchen POS — Browser E2E & Responsive UI Suite', () => 
     assert.equal(tickets[1].includes('TOTAL'), false);
     assert.equal(tickets[1].includes('UPI'), false);
 
+    // Verify receipt modal button alignment & visibility on 360x640 mobile viewport
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 360,
+      height: 640,
+      deviceScaleFactor: 1,
+      mobile: true
+    });
+    await new Promise((r) => setTimeout(r, 80));
+    const receiptBtnMetrics = await cdp.evaluate(`
+      const both = document.getElementById('printBothBtn').getBoundingClientRect();
+      const cust = document.getElementById('printCustomerBtn').getBoundingClientRect();
+      const kot = document.getElementById('printKotBtn').getBoundingClientRect();
+      const conf = document.getElementById('confirmPrintedBtn').getBoundingClientRect();
+      return {
+        winW: window.innerWidth,
+        winH: window.innerHeight,
+        bothH: both.height, bothW: both.width, bothTop: both.top, bothBottom: both.bottom, bothRight: both.right,
+        custH: cust.height, custW: cust.width, custTop: cust.top, custBottom: cust.bottom,
+        kotH: kot.height, kotW: kot.width, kotTop: kot.top, kotBottom: kot.bottom, kotRight: kot.right,
+        confH: conf.height, confBottom: conf.bottom
+      };
+    `);
+    assert.ok(receiptBtnMetrics.bothH > receiptBtnMetrics.custH, 'Print Both Bills must be taller than other buttons');
+    assert.ok(receiptBtnMetrics.bothW > receiptBtnMetrics.custW, 'Print Both Bills must be wider than secondary buttons');
+    assert.ok(receiptBtnMetrics.bothH > receiptBtnMetrics.confH, 'Print Both Bills must be taller than Confirm Printed');
+    assert.ok(Math.abs(receiptBtnMetrics.custTop - receiptBtnMetrics.kotTop) <= 2, 'Customer & KOT print buttons must align horizontally');
+    assert.ok(Math.abs(receiptBtnMetrics.custH - receiptBtnMetrics.kotH) <= 2, 'Customer & KOT print buttons must have equal height');
+    assert.ok(receiptBtnMetrics.bothBottom <= receiptBtnMetrics.winH, 'Print Both must be visible in 640px mobile height');
+    assert.ok(receiptBtnMetrics.custBottom <= receiptBtnMetrics.winH, 'Print Customer must be visible in 640px mobile height');
+    assert.ok(receiptBtnMetrics.kotBottom <= receiptBtnMetrics.winH, 'Print KOT must be visible in 640px mobile height');
+    assert.ok(receiptBtnMetrics.bothRight <= receiptBtnMetrics.winW && receiptBtnMetrics.kotRight <= receiptBtnMetrics.winW);
+
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false
+    });
+
     // Trigger Print Both and Confirm Printed
     await cdp.evaluate(`
       document.getElementById('printBothBtn').click();

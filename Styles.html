@@ -583,14 +583,57 @@
   /* Virtual & Thermal Receipt Styles */
   .tbk-receipt-preview-stage {
     background-color: #EAE4DA;
-    padding: 1rem;
+    padding: 0.75rem;
     border-radius: 8px;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 1rem;
-    max-height: 65vh;
+    gap: 0.85rem;
+    max-height: 55vh;
     overflow-y: auto;
+  }
+
+  .tbk-receipt-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    background-color: #FDFBF8;
+    border-top: 1px solid var(--tbk-border);
+  }
+
+  .tbk-print-both-btn {
+    min-height: 56px;
+    font-size: 1.08rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    margin: 0 !important;
+  }
+
+  .tbk-receipt-btn-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem;
+    width: 100%;
+    margin: 0 !important;
+  }
+
+  .tbk-print-sub-btn {
+    min-height: 46px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    padding: 0.45rem 0.5rem;
+    line-height: 1.15;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .tbk-print-meta-btn {
+    min-height: 38px;
+    font-size: 0.82rem;
+    font-weight: 600;
   }
 
   .tbk-thermal-ticket {
