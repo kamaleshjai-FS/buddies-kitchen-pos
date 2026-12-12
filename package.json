@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "build:pwa": "node scripts/build-pwa.js",
     "preview": "node tests/local-preview.js"
   },
   "keywords": [

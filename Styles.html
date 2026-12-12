@@ -44,7 +44,14 @@
     border-bottom: 2px solid var(--tbk-copper);
     position: sticky;
     top: 0;
+    padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
     z-index: 1030;
+  }
+
+  .tbk-update-banner {
+    background-color: #2f2d2a;
+    color: var(--tbk-ivory);
+    border-bottom: 1px solid var(--tbk-copper);
   }
 
   .tbk-brand-title {
@@ -546,10 +553,10 @@
 
   @media (max-width: 991.98px) {
     .tbk-main-container {
-      padding-bottom: calc(var(--mobile-nav-height) + 22px) !important;
+      padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 22px) !important;
     }
     .tbk-main-container.has-sticky-save {
-      padding-bottom: calc(var(--mobile-nav-height) + var(--mobile-save-height) + 26px) !important;
+      padding-bottom: calc(var(--mobile-nav-height) + var(--mobile-save-height) + env(safe-area-inset-bottom) + 26px) !important;
     }
     .tbk-brand-title {
       font-size: 0.88rem;
@@ -572,7 +579,8 @@
       bottom: 0;
       left: 0;
       right: 0;
-      height: var(--mobile-nav-height);
+      height: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
+      padding-bottom: env(safe-area-inset-bottom);
       background-color: var(--tbk-charcoal);
       border-top: 2px solid var(--tbk-copper);
       z-index: 1040;
@@ -604,7 +612,7 @@
     .tbk-mobile-sticky-save {
       display: flex;
       position: fixed;
-      bottom: var(--mobile-nav-height);
+      bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
       left: 0;
       right: 0;
       height: var(--mobile-save-height);

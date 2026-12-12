@@ -301,6 +301,18 @@ function createGasSandbox(options = {}) {
     getEffectiveUser() { return { getEmail: () => effectiveUserEmail }; }
   };
 
+  const ContentService = {
+    MimeType: { JSON: 'JSON', TEXT: 'TEXT' },
+    createTextOutput(content) {
+      let mime = 'TEXT';
+      return {
+        setMimeType(m) { mime = m; return this; },
+        getMimeType() { return mime; },
+        getContent() { return String(content || ''); }
+      };
+    }
+  };
+
   const rootDir = path.resolve(__dirname, '..');
   const HtmlService = {
     XFrameOptionsMode: { DEFAULT: 'DEFAULT' },
@@ -336,6 +348,7 @@ function createGasSandbox(options = {}) {
     Utilities,
     Session,
     HtmlService,
+    ContentService,
     Logger: { log() {} },
     Date,
     Math,

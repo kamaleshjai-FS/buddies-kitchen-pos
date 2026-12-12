@@ -2,9 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5, viewport-fit=cover" />
+    <meta name="theme-color" content="#242321" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Buddies POS" />
     <title>The Buddies Kitchen — Smart POS</title>
     <link id="tbkFavicon" rel="icon" type="image/jpeg" href="" />
+    <!-- TBK_PWA_HEAD -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -34,6 +40,9 @@
           <div class="small fw-semibold mt-1" style="color: #B8784C; letter-spacing: 0.14em;">SMART POS V1.0</div>
         </div>
 
+        <div id="loginOfflineNotice" class="alert alert-warning py-2 px-3 small d-none" role="status">
+          Offline mode: Connect to the internet to sign in and sync with Google Sheets.
+        </div>
         <div id="loginErrorBox" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
 
         <!-- Initial Admin Setup Panel (only shown on brand-new unconfigured system) -->
@@ -92,6 +101,13 @@
             Sign In to POS
           </button>
         </form>
+
+        <div id="loginInstallAppRow" class="mt-3 pt-3 border-top text-center d-none">
+          <button type="button" id="loginInstallAppBtn" class="btn btn-sm btn-tbk-outline w-100" style="min-height: 40px;">
+            Install POS App on Device
+          </button>
+          <div class="small text-muted mt-1" id="loginInstallAppHint">Install for full-screen counter billing without browser tabs.</div>
+        </div>
       </div>
     </div>
 
@@ -130,6 +146,15 @@
 
             <!-- Primary Top Actions -->
             <div class="d-flex align-items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                id="headerInstallAppBtn"
+                class="btn btn-sm btn-tbk-primary py-1 px-2 d-none"
+                style="font-size: 0.78rem; min-height: 34px;"
+                title="Install Buddies POS App"
+              >
+                Install App
+              </button>
               <div class="tbk-status-chip" id="connectionStatusChip">
                 <span class="tbk-dot tbk-dot-online" id="connectionDot"></span>
                 <span id="connectionStatusText">Online</span>
@@ -171,6 +196,23 @@
       <!-- Global Offline & Sync Alert -->
       <div id="globalOfflineBanner" class="bg-danger text-white text-center py-1 px-2 small fw-semibold d-none">
         Offline mode: Cached menu lookup remains available, but order submission is disabled until internet returns.
+      </div>
+
+      <!-- Non-intrusive App Update Banner -->
+      <div id="pwaUpdateBanner" class="tbk-update-banner py-2 px-3 d-none" role="region" aria-label="Application update available">
+        <div class="container-fluid px-0 d-flex flex-wrap align-items-center justify-content-between gap-2" style="max-width: 1440px;">
+          <div class="small fw-semibold">
+            A new version of The Buddies Kitchen POS is ready. Active draft carts will be preserved.
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" id="pwaUpdateNowBtn" class="btn btn-sm btn-tbk-primary py-1 px-3" style="min-height: 34px;">
+              Update Now
+            </button>
+            <button type="button" id="pwaUpdateDismissBtn" class="btn btn-sm btn-outline-light py-1 px-2" style="min-height: 34px;">
+              Later
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Main Content Container -->
@@ -276,6 +318,32 @@
       </div>
     </div>
 
+    <!-- PWA Install Guide Modal -->
+    <div class="modal fade" id="pwaInstallModal" tabindex="-1" aria-labelledby="pwaInstallModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header bg-dark text-white py-2">
+            <h5 class="modal-title fs-6 fw-bold" id="pwaInstallModalLabel">Install The Buddies Kitchen POS</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body small">
+            <p class="mb-2">
+              Install this POS on your Home Screen or Desktop to open directly without typing the URL or using Incognito mode.
+            </p>
+            <div id="pwaNativeInstallSection" class="d-none mb-3">
+              <button type="button" id="modalNativeInstallBtn" class="btn btn-tbk-primary w-100 fw-bold" style="min-height: 46px;">
+                Install App Now
+              </button>
+            </div>
+            <div id="pwaManualInstructionsBox" class="p-2 border rounded bg-light"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Toast Container -->
     <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;" id="tbkToastContainer"></div>
 
@@ -286,6 +354,7 @@
       crossorigin="anonymous"
     ></script>
     <?!= include('PrinterService'); ?>
+    <!-- TBK_PWA_RUNTIME_CONFIG -->
     <?!= include('Scripts'); ?>
   </body>
 </html>

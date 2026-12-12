@@ -204,6 +204,32 @@
       </div>
     </div>
 
+    <!-- PWA App Installation & Offline Shell Card -->
+    <div class="col-12" id="adminPwaInstallCard">
+      <div class="tbk-panel">
+        <div class="tbk-panel-header">
+          <h2 class="tbk-panel-title">Install App &amp; Updates (PWA)</h2>
+          <span class="badge text-bg-secondary" id="pwaStatusBadge">Checking...</span>
+        </div>
+        <div class="p-3">
+          <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-2">
+            <div class="small text-muted" id="pwaStatusDescription">
+              Install The Buddies Kitchen POS on your phone or desktop for fast one-tap counter billing without browser bars or Incognito workarounds.
+            </div>
+            <div class="d-grid d-sm-flex gap-2 flex-shrink-0">
+              <button type="button" id="settingsInstallAppBtn" class="btn btn-tbk-primary btn-sm px-3" style="min-height: 40px;">
+                Install App
+              </button>
+              <button type="button" id="checkPwaUpdateBtn" class="btn btn-tbk-outline btn-sm px-3" style="min-height: 40px;">
+                Check for Updates
+              </button>
+            </div>
+          </div>
+          <div class="small text-muted mt-2" id="pwaSwStatusLine"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Staff Management -->
     <div class="col-lg-8">
       <div class="tbk-panel">

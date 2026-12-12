@@ -3,6 +3,7 @@
   'use strict';
 
   var STORAGE_TOKEN_KEY = 'tbk_pos_session_token';
+  var STORAGE_OFFLINE_META_KEY = 'tbk_pos_last_session_meta';
   var STORAGE_CART_PREFIX = 'tbk_pos_draft_cart_';
   var STORAGE_MENU_CACHE_KEY = 'tbk_pos_menu_cache';
 
@@ -24,6 +25,7 @@
     pendingIdempotencyKey: '',
     isSavingOrder: false,
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+    _bootedOffline: false,
     activeView: 'billing',
     editingCartIndex: -1,
     activeReceiptData: null,
@@ -91,18 +93,92 @@
   function runGas(fnName) {
     var args = Array.prototype.slice.call(arguments, 1);
     return new Promise(function (resolve, reject) {
-      if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        var runner = google.script.run
+          .withSuccessHandler(function (res) {
+            resolve(res);
+          })
+          .withFailureHandler(function (err) {
+            reject(parseGasError(err));
+          });
+        runner[fnName].apply(runner, args);
+        return;
+      }
+
+      var apiUrl = typeof window !== 'undefined' ? window.TBK_GAS_API_URL : '';
+      if (!apiUrl) {
         reject({ code: 'NO_GAS_RUNTIME', message: 'Google Apps Script runtime unavailable.', retryable: false });
         return;
       }
-      var runner = google.script.run
-        .withSuccessHandler(function (res) {
-          resolve(res);
-        })
-        .withFailureHandler(function (err) {
-          reject(parseGasError(err));
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        reject({
+          code: 'OFFLINE',
+          message: 'No internet connection. Your draft order is preserved locally.',
+          retryable: true
         });
-      runner[fnName].apply(runner, args);
+        return;
+      }
+
+      fetch(apiUrl, {
+        method: 'POST',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify({
+          fn: fnName,
+          args: args
+        })
+      })
+        .then(function (resp) {
+          if (!resp.ok) {
+            throw {
+              code: 'HTTP_' + resp.status,
+              message: 'Server returned status ' + resp.status + '.',
+              retryable: resp.status >= 500
+            };
+          }
+          return resp.text();
+        })
+        .then(function (rawText) {
+          var parsed = null;
+          try {
+            parsed = JSON.parse(rawText);
+          } catch (e) {
+            throw {
+              code: 'INVALID_SERVER_RESPONSE',
+              message: 'Unexpected response from Google Apps Script server.',
+              retryable: true
+            };
+          }
+          if (parsed && parsed.ok) {
+            resolve(parsed.result);
+          } else {
+            var errObj = (parsed && parsed.error) || {};
+            reject({
+              code: errObj.code || 'SERVER_ERROR',
+              message: errObj.message || 'Server operation failed.',
+              retryable: Boolean(errObj.retryable),
+              details: errObj.details || null
+            });
+          }
+        })
+        .catch(function (err) {
+          if (err && err.code) {
+            reject(err);
+            return;
+          }
+          var offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+          reject({
+            code: offlineNow ? 'OFFLINE' : 'NETWORK_ERROR',
+            message: offlineNow
+              ? 'No internet connection. Your draft order is preserved locally.'
+              : 'Network connection error while contacting server.',
+            retryable: true
+          });
+        });
     });
   }
 
@@ -167,10 +243,12 @@
   /* ---------------- Connectivity & Clock ---------------- */
 
   function updateConnectionUI() {
+    var wasOnline = state.isOnline;
     state.isOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
     var dot = document.getElementById('connectionDot');
     var txt = document.getElementById('connectionStatusText');
     var banner = document.getElementById('globalOfflineBanner');
+    var loginOfflineNotice = document.getElementById('loginOfflineNotice');
 
     if (dot && txt && banner) {
       if (state.isOnline) {
@@ -183,7 +261,29 @@
         banner.classList.remove('d-none');
       }
     }
+    if (loginOfflineNotice) {
+      loginOfflineNotice.classList.toggle('d-none', state.isOnline);
+    }
     updateSaveButtonState();
+
+    // When reconnecting after an offline shell boot, verify the server session & sync fresh menu/counter.
+    if (!wasOnline && state.isOnline && state.token && state._bootedOffline) {
+      runGas('getInitialPosBundle', state.token)
+        .then(function (bundle) {
+          state._bootedOffline = false;
+          state.session = bundle.session;
+          state.settings = bundle.settings;
+          applySettingsToUI(state.settings);
+          applyMenuData(bundle.menu);
+          showToast('Connection restored. Menu and bill counter synchronized.', 'dark');
+        })
+        .catch(function (err) {
+          if (err && (err.code === 'UNAUTHORIZED' || err.code === 'SESSION_EXPIRED')) {
+            showToast('Session expired while offline. Please sign in again.', 'warning');
+            handleLogout();
+          }
+        });
+    }
   }
 
   function startClock() {
@@ -221,11 +321,24 @@
     }
   }
 
-  function applySessionAndBoot(token, bundle) {
+  function applySessionAndBoot(token, bundle, isOfflineBoot) {
     state.token = token;
     state.session = bundle.session;
     state.settings = bundle.settings;
+    state._bootedOffline = Boolean(isOfflineBoot);
     sessionStorage.setItem(STORAGE_TOKEN_KEY, token);
+    try {
+      // Store only non-sensitive UI metadata (never passwords, PINs, or tokens)
+      localStorage.setItem(
+        STORAGE_OFFLINE_META_KEY,
+        JSON.stringify({
+          staffId: bundle.session && bundle.session.staffId ? bundle.session.staffId : '',
+          staffName: bundle.session && bundle.session.staffName ? bundle.session.staffName : 'Staff',
+          role: bundle.session && bundle.session.role ? bundle.session.role : 'STAFF',
+          settings: bundle.settings || {}
+        })
+      );
+    } catch (e) {}
 
     document.getElementById('tbkLoginView').classList.add('d-none');
     document.getElementById('tbkAppShell').classList.remove('d-none');
@@ -248,10 +361,40 @@
     restoreDraftCart();
     startClock();
     startMenuAutoRefresh();
-    var landingView = isAdmin ? 'settings' : 'billing';
+    var landingView = isOfflineBoot ? 'billing' : (isAdmin ? 'settings' : 'billing');
     switchView(landingView);
     if (landingView === 'billing') {
       focusItemNumberInput();
+    }
+    if (typeof TBKPwaManager !== 'undefined') {
+      TBKPwaManager.refreshUI();
+    }
+  }
+
+  function tryOfflineShellBoot(savedToken) {
+    try {
+      var metaRaw = localStorage.getItem(STORAGE_OFFLINE_META_KEY);
+      var menuRaw = localStorage.getItem(STORAGE_MENU_CACHE_KEY);
+      if (!metaRaw || !menuRaw) return false;
+      var meta = JSON.parse(metaRaw);
+      var menu = JSON.parse(menuRaw);
+      if (!meta || !meta.staffId || !menu) return false;
+      var offlineSettings = Object.assign({}, meta.settings || {}, {
+        nextBillNumberFormatted: 'OFFLINE',
+        currentSessionId: (meta.settings && meta.settings.currentSessionId) || 'OFFLINE'
+      });
+      applySessionAndBoot(
+        savedToken,
+        {
+          session: { staffId: meta.staffId, staffName: meta.staffName, role: meta.role },
+          settings: offlineSettings,
+          menu: menu
+        },
+        true
+      );
+      return true;
+    } catch (e) {
+      return false;
     }
   }
 
@@ -261,9 +404,16 @@
     if (savedToken) {
       runGas('getInitialPosBundle', savedToken)
         .then(function (bundle) {
-          applySessionAndBoot(savedToken, bundle);
+          applySessionAndBoot(savedToken, bundle, false);
         })
-        .catch(function () {
+        .catch(function (err) {
+          var isOfflineOrNet =
+            !navigator.onLine ||
+            (err && (err.code === 'OFFLINE' || err.code === 'NETWORK_ERROR'));
+          if (isOfflineOrNet && tryOfflineShellBoot(savedToken)) {
+            showToast('Opened offline from cached menu & draft. Reconnect to save orders.', 'warning');
+            return;
+          }
           sessionStorage.removeItem(STORAGE_TOKEN_KEY);
           loadAuthBootstrap();
         });
@@ -279,6 +429,15 @@
     var pwdEl = document.getElementById('loginPasswordInput');
     if (idEl) idEl.value = '';
     if (pwdEl) pwdEl.value = '';
+    updateConnectionUI();
+    if (!state.isOnline) {
+      showLoginError('');
+      var setupPanelOffline = document.getElementById('initialSetupPanel');
+      var loginFormOffline = document.getElementById('staffLoginForm');
+      if (setupPanelOffline) setupPanelOffline.classList.add('d-none');
+      if (loginFormOffline) loginFormOffline.classList.remove('d-none');
+      return;
+    }
     runGas('getAuthBootstrapState')
       .then(function (boot) {
         var setupPanel = document.getElementById('initialSetupPanel');
@@ -353,8 +512,12 @@
     if (state.menuRefreshTimer) clearInterval(state.menuRefreshTimer);
     if (state.clockTimer) clearInterval(state.clockTimer);
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
+    try {
+      localStorage.removeItem(STORAGE_OFFLINE_META_KEY);
+    } catch (e) {}
     state.token = null;
     state.session = null;
+    state._bootedOffline = false;
     state.cart = [];
     if (tok && state.isOnline) {
       runGas('logoutStaff', tok).catch(function () {});
@@ -2144,6 +2307,41 @@
         });
     });
 
+    // PWA Install & App Update events
+    ['headerInstallAppBtn', 'loginInstallAppBtn', 'settingsInstallAppBtn'].forEach(function (id) {
+      var btn = document.getElementById(id);
+      if (btn) {
+        btn.addEventListener('click', function () {
+          TBKPwaManager.openInstallOrPrompt();
+        });
+      }
+    });
+    var modalNativeInstallBtn = document.getElementById('modalNativeInstallBtn');
+    if (modalNativeInstallBtn) {
+      modalNativeInstallBtn.addEventListener('click', function () {
+        TBKPwaManager.triggerNativePrompt();
+      });
+    }
+    var pwaUpdateNowBtn = document.getElementById('pwaUpdateNowBtn');
+    if (pwaUpdateNowBtn) {
+      pwaUpdateNowBtn.addEventListener('click', function () {
+        TBKPwaManager.applyUpdate();
+      });
+    }
+    var pwaUpdateDismissBtn = document.getElementById('pwaUpdateDismissBtn');
+    if (pwaUpdateDismissBtn) {
+      pwaUpdateDismissBtn.addEventListener('click', function () {
+        var b = document.getElementById('pwaUpdateBanner');
+        if (b) b.classList.add('d-none');
+      });
+    }
+    var checkPwaUpdateBtn = document.getElementById('checkPwaUpdateBtn');
+    if (checkPwaUpdateBtn) {
+      checkPwaUpdateBtn.addEventListener('click', function () {
+        TBKPwaManager.checkForUpdates(true);
+      });
+    }
+
     // Global Keyboard Shortcuts (guarded cleanly)
     document.addEventListener('keydown', function (e) {
       if (!state.token || state.activeView !== 'billing') return;
@@ -2172,16 +2370,285 @@
     });
   }
 
+  /* ---------------- PWA Installation & Update Manager ---------------- */
+
+  var TBKPwaManager = (function () {
+    var deferredPrompt = null;
+    var swRegistration = null;
+    var waitingWorker = null;
+    var isInstalledApp = false;
+    var updateReloadRequested = false;
+
+    function isStandaloneMode() {
+      try {
+        if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+          return true;
+        }
+        if (typeof window.navigator !== 'undefined' && window.navigator.standalone === true) {
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function detectPlatformKind() {
+      var ua = (typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '').toLowerCase();
+      if (/iphone|ipad|ipod/.test(ua)) return 'IOS';
+      if (/android/.test(ua)) return 'ANDROID';
+      return 'DESKTOP';
+    }
+
+    function isHostedOnPwaOrigin() {
+      var host = typeof window !== 'undefined' && window.location ? String(window.location.hostname || '').toLowerCase() : '';
+      if (!host) return false;
+      if (host.indexOf('googleusercontent.com') !== -1 || host.indexOf('script.google.com') !== -1) {
+        return false;
+      }
+      return Boolean(window.TBK_PWA_ENABLED) || 'serviceWorker' in navigator;
+    }
+
+    function buildManualInstructionsHtml() {
+      var platform = detectPlatformKind();
+      if (platform === 'IOS') {
+        return (
+          '<div class="fw-bold mb-1">iPhone / iPad (Safari):</div>' +
+          '<ol class="mb-0 ps-3">' +
+          '<li>Tap the <strong>Share</strong> icon (square with upward arrow) in Safari.</li>' +
+          '<li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>' +
+          '<li>Tap <strong>Add</strong> — the Buddies POS icon appears on your Home Screen.</li>' +
+          '</ol>'
+        );
+      }
+      if (platform === 'ANDROID') {
+        return (
+          '<div class="fw-bold mb-1">Android Chrome:</div>' +
+          '<ol class="mb-0 ps-3">' +
+          '<li>Tap the <strong>Menu (⋮)</strong> button in Chrome top-right.</li>' +
+          '<li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>' +
+          '<li>Open <strong>Buddies POS</strong> from your Home Screen.</li>' +
+          '</ol>'
+        );
+      }
+      return (
+        '<div class="fw-bold mb-1">Windows / Desktop (Chrome or Edge):</div>' +
+        '<ol class="mb-0 ps-3">' +
+        '<li>Click the <strong>Install app</strong> icon on the right side of the browser address bar (or open Browser Menu → <strong>Apps → Install this site as an app</strong>).</li>' +
+        '<li>Launch <strong>The Buddies Kitchen POS</strong> from your Desktop or Start Menu.</li>' +
+        '</ol>'
+      );
+    }
+
+    function refreshUI() {
+      var standalone = isStandaloneMode() || isInstalledApp;
+      var pwaCapable = isHostedOnPwaOrigin();
+
+      var headerBtn = document.getElementById('headerInstallAppBtn');
+      var loginRow = document.getElementById('loginInstallAppRow');
+      var settingsBtn = document.getElementById('settingsInstallAppBtn');
+      var badge = document.getElementById('pwaStatusBadge');
+      var desc = document.getElementById('pwaStatusDescription');
+      var swLine = document.getElementById('pwaSwStatusLine');
+
+      if (headerBtn) {
+        headerBtn.classList.toggle('d-none', standalone || !pwaCapable);
+      }
+      if (loginRow) {
+        loginRow.classList.toggle('d-none', standalone || !pwaCapable);
+      }
+      if (settingsBtn) {
+        settingsBtn.classList.toggle('d-none', standalone || !pwaCapable);
+      }
+
+      if (badge && desc) {
+        if (standalone) {
+          badge.className = 'badge text-bg-success';
+          badge.textContent = 'Installed App';
+          desc.textContent = 'Running in installed standalone app mode for counter billing.';
+        } else if (pwaCapable) {
+          badge.className = deferredPrompt ? 'badge text-bg-primary' : 'badge text-bg-secondary';
+          badge.textContent = deferredPrompt ? 'Ready to Install' : 'Browser Mode';
+          desc.textContent = deferredPrompt
+            ? 'Tap Install App to add Buddies POS directly to your Home Screen or Desktop.'
+            : 'Use Install App for quick Home Screen setup (Android Chrome, iOS Safari, or Desktop).';
+        } else {
+          badge.className = 'badge text-bg-secondary';
+          badge.textContent = 'GAS Frame Mode';
+          desc.textContent = 'Open the HTTPS PWA URL (Vercel) to install Buddies POS directly to Home Screen.';
+        }
+      }
+
+      if (swLine) {
+        if (!pwaCapable) {
+          swLine.textContent = 'Offline Service Worker activates on the standalone HTTPS PWA URL.';
+        } else if (waitingWorker) {
+          swLine.textContent = 'Update downloaded and ready to apply.';
+        } else if (swRegistration && swRegistration.active) {
+          swLine.textContent = 'Offline shell cached & active. Dynamic billing data always stays live.';
+        } else {
+          swLine.textContent = 'Service Worker initializing...';
+        }
+      }
+    }
+
+    function showUpdateBanner(worker) {
+      waitingWorker = worker || waitingWorker;
+      var banner = document.getElementById('pwaUpdateBanner');
+      if (banner && waitingWorker) {
+        banner.classList.remove('d-none');
+      }
+      refreshUI();
+    }
+
+    function triggerNativePrompt() {
+      if (!deferredPrompt) return Promise.resolve(false);
+      var promptEvent = deferredPrompt;
+      deferredPrompt = null;
+      return promptEvent.prompt().then(function () {
+        return promptEvent.userChoice;
+      }).then(function (choice) {
+        if (choice && choice.outcome === 'accepted') {
+          isInstalledApp = true;
+          var modalEl = document.getElementById('pwaInstallModal');
+          var inst = modalEl && typeof bootstrap !== 'undefined' ? bootstrap.Modal.getInstance(modalEl) : null;
+          if (inst) inst.hide();
+          showToast('Installing Buddies POS...', 'dark');
+        }
+        refreshUI();
+        return Boolean(choice && choice.outcome === 'accepted');
+      }).catch(function () {
+        refreshUI();
+        return false;
+      });
+    }
+
+    function openInstallOrPrompt() {
+      if (isStandaloneMode()) {
+        showToast('Buddies POS is already running as an installed app.', 'dark');
+        return;
+      }
+      if (deferredPrompt && detectPlatformKind() !== 'IOS') {
+        triggerNativePrompt();
+        return;
+      }
+      var nativeSec = document.getElementById('pwaNativeInstallSection');
+      var manualBox = document.getElementById('pwaManualInstructionsBox');
+      if (nativeSec) nativeSec.classList.toggle('d-none', !deferredPrompt);
+      if (manualBox) manualBox.innerHTML = buildManualInstructionsHtml();
+      var m = getModalInstance('pwaInstallModal');
+      if (m) m.show();
+    }
+
+    function applyUpdate() {
+      saveDraftCart();
+      var banner = document.getElementById('pwaUpdateBanner');
+      if (banner) banner.classList.add('d-none');
+      if (waitingWorker) {
+        updateReloadRequested = true;
+        try {
+          waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        } catch (e) {
+          window.location.reload();
+        }
+      } else {
+        window.location.reload();
+      }
+    }
+
+    function checkForUpdates(manual) {
+      if (!swRegistration) {
+        if (manual) showToast('App is already up to date.', 'dark');
+        return Promise.resolve(false);
+      }
+      return swRegistration.update().then(function () {
+        if (swRegistration.waiting) {
+          showUpdateBanner(swRegistration.waiting);
+          return true;
+        }
+        if (manual) showToast('You are running the latest version.', 'dark');
+        return false;
+      }).catch(function () {
+        if (manual) showToast('Could not check updates right now.', 'warning');
+        return false;
+      });
+    }
+
+    function registerSw() {
+      if (!isHostedOnPwaOrigin() || typeof navigator === 'undefined' || !navigator.serviceWorker) {
+        refreshUI();
+        return;
+      }
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (updateReloadRequested) {
+          updateReloadRequested = false;
+          window.location.reload();
+        }
+      });
+
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function (reg) {
+        swRegistration = reg;
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          showUpdateBanner(reg.waiting);
+        }
+        reg.addEventListener('updatefound', function () {
+          var newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', function () {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              showUpdateBanner(newWorker);
+            } else if (newWorker.state === 'activated') {
+              refreshUI();
+            }
+          });
+        });
+        refreshUI();
+      }).catch(function () {
+        refreshUI();
+      });
+    }
+
+    function init() {
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        refreshUI();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        deferredPrompt = null;
+        isInstalledApp = true;
+        refreshUI();
+        showToast('The Buddies Kitchen POS installed successfully.', 'dark');
+      });
+
+      registerSw();
+      refreshUI();
+    }
+
+    return {
+      init: init,
+      isStandaloneMode: isStandaloneMode,
+      openInstallOrPrompt: openInstallOrPrompt,
+      triggerNativePrompt: triggerNativePrompt,
+      showUpdateBanner: showUpdateBanner,
+      applyUpdate: applyUpdate,
+      checkForUpdates: checkForUpdates,
+      refreshUI: refreshUI,
+      _setDeferredPromptForTest: function (p) { deferredPrompt = p; refreshUI(); }
+    };
+  })();
+
   // Expose pure helpers for testing if inspected
   window.TBKPosApp = {
     state: state,
     TBKPrintAdapter: TBKPrintAdapter,
+    TBKPwaManager: TBKPwaManager,
     buildCustomerReceiptHtml: buildCustomerReceiptHtml,
     buildKotReceiptHtml: buildKotReceiptHtml
   };
 
   document.addEventListener('DOMContentLoaded', function () {
     bindEvents();
+    TBKPwaManager.init();
     bootApp();
   });
 })();

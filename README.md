@@ -36,7 +36,7 @@ Staff enter unique item numbers from the printed menu card; the POS looks up foo
 
 ```text
 POS/
-├── Code.gs                 # Web app entrypoint (doGet), template include, initial POS bundle
+├── Code.gs                 # Web app entrypoint (doGet & doPost JSON RPC), includes, bundle
 ├── Setup.gs                # 8-sheet schema initializer, default settings, demo menu/staff seeders
 ├── Auth.gs                 # Salted iterated HMAC password hashing, expiring tokens, role checks
 ├── Menu.gs                 # Menu loading, duplicate/invalid validation, refresh endpoint
@@ -46,9 +46,9 @@ POS/
 ├── Sales.gs                # Admin sales KPIs, daily series, bestselling items (Asia/Kolkata)
 ├── Settings.gs             # Restaurant/receipt settings & Admin staff management
 ├── Utils.gs                # Shared constants, sheet I/O, formula-injection guard, audit logs
-├── Index.html              # Login/setup shell, top header, mobile nav, global modals
-├── Styles.html             # Brand palette (#242321, #F3EADF, #B8784C), responsive & 58mm print CSS
-├── Scripts.html            # Client state, lookup, keyboard shortcuts, print adapter, UI controllers
+├── Index.html              # Login/setup shell, top header, PWA install & update UI, modals
+├── Styles.html             # Brand palette (#242321, #F3EADF, #B8784C), safe-area & 58mm print CSS
+├── Scripts.html            # Client state, RPC/GAS bridge, PWA SW manager, keyboard shortcuts
 ├── Billing.html            # Counter billing workspace
 ├── History.html            # Paginated bill history, detail modal, reprint & cancel modals
 ├── SalesDashboard.html     # Admin sales dashboard, KPIs, charts, bestselling summary
@@ -56,10 +56,13 @@ POS/
 ├── ReceiptTemplates.html   # Virtual receipt preview modal, fallback controls & hidden print mount
 ├── PrinterService.html     # Thermal receipt formatters (HTML + ESC/POS) & platform print adapters
 ├── Logo.html               # Embedded brand logo asset
+├── scripts/build-pwa.js    # Builds HTTPS PWA assets + generates logo PNG icons into vercel/
+├── vercel/                 # Installable HTTPS PWA distribution (index.html, manifest, sw.js, icons/)
+├── vercel.json             # Vercel static hosting headers (SW no-cache, Service-Worker-Allowed, MIME)
 ├── appsscript.json         # GAS manifest (Asia/Kolkata, V8, Advanced Sheets v4)
 ├── .clasp.json.example     # Template config for clasp CLI
-├── .claspignore            # Excludes tests/docs/package files from Apps Script push
-├── tests/                  # Node.js server & headless browser E2E/responsive test suite
+├── .claspignore            # Excludes tests/scripts/vercel/docs from Apps Script push
+├── tests/                  # Server, PWA Service Worker/offline, and responsive browser E2E suites
 ├── documentation/          # Architecture notes
 └── README.md
 ```
@@ -189,18 +192,49 @@ Most portable 58mm/80mm thermal printers use **Bluetooth Classic (SPP)**, wherea
 
 ---
 
+## Installable Progressive Web App (PWA) Setup
+
+Opening the raw Google Apps Script `/exec` URL wraps the POS inside a nested Google `<iframe>`, which prevents PWA installation and triggers *"Unable to open the file at present"* / multi-account Incognito issues on mobile phones.
+
+Deploying the pre-built `vercel/` static PWA bundle over HTTPS fixes this cleanly: the installed PWA communicates directly with the Apps Script `doPost(e)` RPC endpoint using `credentials: 'omit'` while keeping 100% of your existing Google Sheets database and sequential numbering.
+
+### 1. Deploy the PWA Shell (Free HTTPS on Vercel)
+1. Push this repository to GitHub (the ready-to-serve static PWA files are built into `vercel/` via `npm run build:pwa`).
+2. Import the repository on **Vercel** (Framework Preset: **Other**, Output Directory: **`vercel`** — pre-configured in `vercel.json`).
+3. Share your permanent Vercel HTTPS URL (e.g. `https://buddies-kitchen-pos.vercel.app`) with staff instead of the long `/exec` URL.
+4. No paid hosting or extra backend server is required; if your Apps Script Web App URL ever changes, run:
+   ```bash
+   TBK_GAS_API_URL="https://script.google.com/macros/s/<YOUR_DEPLOYMENT_ID>/exec" npm run build:pwa
+   ```
+
+### 2. Install on Counter Devices
+- **Android Chrome**: Open the HTTPS POS URL → tap **Install App** on the login/header bar (or Chrome menu `⋮` → **Install app**). Launches fullscreen without browser bars or Incognito mode, and RawBT `rawbt:` receipt printing launches cleanly from a direct tap.
+- **iPhone / iPad (Safari)**: Open the HTTPS POS URL → tap **Share** (`□↑`) → **Add to Home Screen** → **Add**.
+- **Windows Desktop (Chrome / Edge)**: Click **Install App** in the top header or the install icon in the browser address bar to create a standalone desktop window.
+
+> Installed standalone mode automatically hides browser install prompts.
+
+### 3. Application Updates & Offline Behavior
+- **Automatic Update Detection**: When a new version of `vercel/sw.js` is deployed, active POS terminals detect the update automatically without forcing a mid-bill refresh. Staff see an unobtrusive **"A new version of The Buddies Kitchen POS is ready"** banner with an **Update Now** button (preserving any active cart draft and local printer settings).
+- **Offline Behavior**: Once loaded online, the app shell (`index.html`, icons, manifest, styling) and last synced menu cache open even without internet connectivity, showing an **Offline** status banner.
+- **Strict Sequential Integrity Offline**: Authoritative bill numbers and order submissions (`Save & Print`) are intentionally blocked offline and never queued or faked locally. Unfinished items remain preserved in local draft storage until connectivity returns.
+- **Zero Cached Dynamic Data / Zero Stored Passwords**: The Service Worker strictly bypasses (`Network-Only`) all Google Apps Script API calls, order submissions, menu price refreshes, sales metrics, and login endpoints. Passwords are never saved in `localStorage`.
+
+---
+
 ## VS Code & Clasp Development
 
 1. Install clasp globally: `npm install -g @google/clasp`
 2. Authenticate: `clasp login`
 3. Copy `.clasp.json.example` to `.clasp.json` and insert your Apps Script `scriptId` (do **not** commit `.clasp.json`).
 4. Push code: `clasp push`
+5. Rebuild PWA distribution if UI files changed: `npm run build:pwa`
 
 ---
 
 ## Testing Instructions
 
-The repository includes an offline Google Apps Script VM sandbox (`tests/gas-mock.js`), server integration tests (`tests/server.test.js`), and a headless Edge/Chrome E2E + responsive viewport suite (`tests/ui-e2e.test.js`).
+The repository includes an offline Google Apps Script VM sandbox (`tests/gas-mock.js`), server integration & RPC security tests (`tests/server.test.js`), PWA manifest/icon/Service Worker/offline tests (`tests/pwa.test.js`), and a headless Edge/Chrome E2E + responsive viewport suite (`tests/ui-e2e.test.js`).
 
 ```bash
 npm test

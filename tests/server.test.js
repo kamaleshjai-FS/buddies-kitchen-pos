@@ -446,4 +446,53 @@ describe('The Buddies Kitchen POS — Server Suite', () => {
     assert.equal(topItems.items.length, 1);
     assert.equal(topItems.items[0].itemNumber, '32');
   });
+
+  it('dispatches allowlisted RPC calls via doPost(e) and blocks forbidden functions', () => {
+    const { ctx } = setupInitializedEnv();
+
+    // Public bootstrap over RPC
+    const bootOut = ctx.doPost({
+      postData: { contents: JSON.stringify({ fn: 'getAuthBootstrapState', args: [] }) }
+    });
+    const bootRes = JSON.parse(bootOut.getContent());
+    assert.equal(bootRes.ok, true);
+    assert.equal(bootRes.result.needsInitialAdminSetup, false);
+
+    // Health check on doGet?health=1
+    const healthOut = ctx.doGet({ parameter: { health: '1' } });
+    const healthRes = JSON.parse(healthOut.getContent());
+    assert.equal(healthRes.ok, true);
+    assert.equal(healthRes.service, 'The Buddies Kitchen POS');
+
+    // Login over RPC + save order over RPC
+    const loginRes = JSON.parse(
+      ctx.doPost({
+        postData: { contents: JSON.stringify({ fn: 'authenticateStaff', args: ['TBK', '2030'] }) }
+      }).getContent()
+    );
+    assert.equal(loginRes.ok, true);
+    const token = loginRes.result.session.token;
+
+    const saveRes = JSON.parse(
+      ctx.doPost({
+        postData: {
+          contents: JSON.stringify({
+            fn: 'saveOrder',
+            args: [token, { idempotencyKey: 'rpc-order-1', paymentMethod: 'CASH', paymentStatus: 'PAID', items: [{ itemNumber: '21', quantity: 1 }] }]
+          })
+        }
+      }).getContent()
+    );
+    assert.equal(saveRes.ok, true);
+    assert.equal(saveRes.result.order.billNumber, '001');
+
+    // Forbidden/internal functions rejected cleanly
+    ['initializeSpreadsheet', 'configureStaffPassword', 'getSettingsMapInternal_', 'doPost'].forEach((badFn) => {
+      const blocked = JSON.parse(
+        ctx.doPost({ postData: { contents: JSON.stringify({ fn: badFn, args: [] }) } }).getContent()
+      );
+      assert.equal(blocked.ok, false);
+      assert.equal(blocked.error.code, 'FORBIDDEN_RPC');
+    });
+  });
 });
