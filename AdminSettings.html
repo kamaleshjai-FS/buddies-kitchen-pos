@@ -114,6 +114,95 @@
       </div>
     </div>
 
+    <!-- Thermal Printer Settings (Device Preferences saved in LocalStorage) -->
+    <div class="col-12">
+      <div class="tbk-panel">
+        <div class="tbk-panel-header flex-wrap">
+          <div>
+            <h2 class="tbk-panel-title">Thermal Printer Settings (This Device)</h2>
+            <div class="small text-muted">Saved locally per device in LocalStorage</div>
+          </div>
+          <span id="printerConfigStatusBadge" class="badge text-bg-dark">Configured</span>
+        </div>
+        <div class="p-3">
+          <div id="printerConfigStatusText" class="alert alert-light border py-2 px-3 small mb-3">
+            Loading printer configuration...
+          </div>
+
+          <form id="devicePrinterForm">
+            <div class="row g-2 mb-3">
+              <div class="col-12 col-md-5">
+                <label for="printerMethodSelect" class="form-label small fw-semibold mb-1">Printing Method</label>
+                <select id="printerMethodSelect" class="form-select">
+                  <option value="ANDROID_APP">Android Print App (RawBT / Bluetooth Classic)</option>
+                  <option value="SYSTEM_PRINT">System Print (Windows Driver / Android Print Service)</option>
+                  <option value="WEB_BLUETOOTH_BLE">Web Bluetooth BLE (BLE Printers Only — Optional)</option>
+                </select>
+              </div>
+              <div class="col-6 col-md-3">
+                <label for="printerPaperWidthSelect" class="form-label small fw-semibold mb-1">Paper Width</label>
+                <select id="printerPaperWidthSelect" class="form-select">
+                  <option value="58mm">58mm (Default)</option>
+                  <option value="80mm">80mm</option>
+                </select>
+              </div>
+              <div class="col-6 col-md-2">
+                <label for="printerCopiesInput" class="form-label small fw-semibold mb-1">Copies</label>
+                <input type="number" id="printerCopiesInput" class="form-control" min="1" max="5" value="1" inputmode="numeric" />
+              </div>
+              <div class="col-12 col-md-2 d-flex align-items-end">
+                <button type="button" id="printerTestBtn" class="btn btn-tbk-dark w-100" style="min-height: 40px;">
+                  Test Print
+                </button>
+              </div>
+            </div>
+
+            <div class="row g-2 mb-3 align-items-center">
+              <div class="col-12 col-sm-4">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="printerCustomerToggle" checked />
+                  <label class="form-check-label small fw-semibold" for="printerCustomerToggle">
+                    Print Customer Receipt
+                  </label>
+                </div>
+              </div>
+              <div class="col-12 col-sm-4">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" id="printerKitchenToggle" checked />
+                  <label class="form-check-label small fw-semibold" for="printerKitchenToggle">
+                    Print Kitchen Receipt (KOT)
+                  </label>
+                </div>
+              </div>
+              <div class="col-12 col-sm-4">
+                <button type="submit" id="savePrinterPrefsBtn" class="btn btn-tbk-primary w-100">
+                  Save Printer Settings
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div id="printerTestFeedback" class="alert py-2 px-3 small mb-3 d-none"></div>
+
+          <details class="tbk-optional-details">
+            <summary>Android Bluetooth &amp; Windows Printer Setup Guide</summary>
+            <div class="small text-muted mt-2">
+              <p class="mb-2">
+                <strong>Why Web Bluetooth fails on most portable printers:</strong> Most 58mm Bluetooth thermal printers use <strong>Bluetooth Classic (SPP)</strong>, which browsers cannot access via Web Bluetooth (BLE only).
+              </p>
+              <ol class="mb-2 ps-3">
+                <li>Pair your portable thermal printer in <strong>Android Settings → Bluetooth</strong>.</li>
+                <li>Install <strong>RawBT Print Service</strong> (free on Google Play), open RawBT → Settings → select your paired Bluetooth printer and set paper width to <strong>58mm</strong>.</li>
+                <li>Set Printing Method above to <strong>Android Print App (RawBT)</strong> and tap <strong>Test Print</strong>.</li>
+                <li><strong>Alternative (System Print):</strong> Enable your printer app as an Android Print Service (Android Settings → Connected devices → Printing), choose <strong>System Print</strong> above, and select the thermal printer in the print dialog.</li>
+                <li><strong>Windows Desktop:</strong> Install your USB/Bluetooth printer driver in Windows Printers &amp; Scanners, choose <strong>System Print</strong>, and set margins to None / 58mm paper in the print dialog.</li>
+              </ol>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+
     <!-- Staff Management -->
     <div class="col-lg-8">
       <div class="tbk-panel">

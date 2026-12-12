@@ -377,7 +377,8 @@
       demoBadge.classList.add('d-none');
     }
 
-    var paperWidth = settings.receiptPaperWidth === '80mm' ? '80mm' : '58mm';
+    var localPrefs = window.TBKPrinterService ? window.TBKPrinterService.getPreferences() : null;
+    var paperWidth = (localPrefs && localPrefs.paperWidth) || (settings.receiptPaperWidth === '80mm' ? '80mm' : '58mm');
     document.documentElement.style.setProperty('--receipt-width', paperWidth);
   }
 
@@ -1027,150 +1028,69 @@
 
   /* ---------------- Receipt Templates & Print Adapter ---------------- */
 
-  var MONO_LOGO_SVG =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="34" height="34" fill="none">' +
-    '<rect width="64" height="64" rx="14" stroke="#000000" stroke-width="4" fill="#FFFFFF" />' +
-    '<path d="M18 22H34C38.4183 22 42 25.5817 42 30C42 32.5 40.8 34.7 38.9 36.1C41.4 37.3 43 39.8 43 42.7C43 46.7 39.8 50 35.8 50H18V22Z" stroke="#000000" stroke-width="4" stroke-linejoin="round" />' +
-    '<path d="M25 29H33C34.6569 29 36 30.3431 36 32C36 33.6569 34.6569 35 33 35H25V29Z" fill="#000000" />' +
-    '<path d="M25 39H34.5C36.433 39 38 40.567 38 42.5C38 44.433 36.433 46 34.5 46H25V39Z" fill="#000000" />' +
-    '</svg>';
-
   function buildCustomerReceiptHtml(receiptData) {
-    var o = receiptData.order;
-    var r = receiptData.restaurant || {};
-    var isReprint = Boolean(receiptData.isReprint);
-    var itemsHtml = (o.items || [])
-      .map(function (it) {
-        return (
-          '<div style="margin-bottom:4px;">' +
-          '<div class="tbk-receipt-bold">' + escapeHtml(it.itemNumber) + ' ' + escapeHtml(it.foodName) + '</div>' +
-          '<div class="tbk-receipt-row">' +
-          '<span>' + it.quantity + ' x ' + escapeHtml(formatMoney(it.unitPrice)) + '</span>' +
-          '<span class="tbk-receipt-bold">' + escapeHtml(formatMoney(it.lineTotal)) + '</span>' +
-          '</div>' +
-          '</div>'
-        );
-      })
-      .join('');
-
-    var cashExtra = '';
-    if (o.paymentMethod === 'CASH' && Number(o.amountReceived) > 0) {
-      cashExtra =
-        '<div class="tbk-receipt-row"><span>Cash Recd:</span><span>' + escapeHtml(formatMoney(o.amountReceived)) + '</span></div>' +
-        '<div class="tbk-receipt-row"><span>Change:</span><span>' + escapeHtml(formatMoney(o.changeAmount)) + '</span></div>';
+    var prefs = window.TBKPrinterService ? window.TBKPrinterService.getPreferences() : { paperWidth: '58mm' };
+    if (window.TBKPrinterService) {
+      return window.TBKPrinterService.buildCustomerReceiptHtml(receiptData, prefs.paperWidth);
     }
-
-    return (
-      '<div class="tbk-thermal-ticket">' +
-      '<div class="tbk-receipt-center">' +
-      '<div style="margin-bottom:3px;">' + MONO_LOGO_SVG + '</div>' +
-      '<div class="tbk-receipt-bold" style="font-size:13px;">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
-      (r.address ? '<div style="font-size:10px;">' + escapeHtml(r.address) + '</div>' : '') +
-      (r.contactNumber ? '<div style="font-size:10px;">Ph: ' + escapeHtml(r.contactNumber) + '</div>' : '') +
-      '<div class="tbk-receipt-bold" style="margin-top:3px;">CUSTOMER BILL</div>' +
-      '</div>' +
-      (isReprint ? '<div class="tbk-receipt-reprint-tag">*** REPRINT / DUPLICATE ***</div>' : '') +
-      (o.orderStatus === 'CANCELLED' ? '<div class="tbk-receipt-reprint-tag">*** CANCELLED BILL ***</div>' : '') +
-      '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-billno">Bill No: ' + escapeHtml(o.billNumber) + '</div>' +
-      '<div>Date: ' + escapeHtml(o.displayDate || o.businessDate) + ' &nbsp; ' + escapeHtml(o.displayTime || '') + '</div>' +
-      '<div>Ref: ' + escapeHtml(o.shortOrderRef) + ' (' + escapeHtml(o.sessionId) + ')</div>' +
-      (o.customerName ? '<div>Customer: ' + escapeHtml(o.customerName) + '</div>' : '') +
-      '<div>Staff: ' + escapeHtml(o.staffName) + '</div>' +
-      '<div class="tbk-receipt-divider"></div>' +
-      itemsHtml +
-      '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-row tbk-receipt-bold" style="font-size:14px;">' +
-      '<span>TOTAL</span>' +
-      '<span>' + escapeHtml(formatMoney(o.grandTotal)) + '</span>' +
-      '</div>' +
-      '<div class="tbk-receipt-row"><span>Payment:</span><span class="tbk-receipt-bold">' + escapeHtml(o.paymentMethod) + '</span></div>' +
-      '<div class="tbk-receipt-row"><span>Status:</span><span class="tbk-receipt-bold">' + escapeHtml(o.paymentStatus) + '</span></div>' +
-      cashExtra +
-      '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-center" style="font-size:10.5px;">' + escapeHtml(r.footer || 'Thank you! Visit again.') + '</div>' +
-      '</div>'
-    );
+    return '';
   }
 
   function buildKotReceiptHtml(receiptData) {
-    var o = receiptData.order;
-    var r = receiptData.restaurant || {};
-    var isReprint = Boolean(receiptData.isReprint);
-    var itemsHtml = (o.items || [])
-      .map(function (it) {
-        return (
-          '<div class="tbk-receipt-divider"></div>' +
-          '<div class="tbk-receipt-bold" style="font-size:12.5px;">' +
-          escapeHtml(it.itemNumber) + ' ' + escapeHtml(String(it.foodName || '').toUpperCase()) +
-          '</div>' +
-          '<div class="tbk-kot-qty">QTY: ' + it.quantity + '</div>' +
-          (it.cookingInstructions ? '<div class="tbk-kot-note">NOTE: ' + escapeHtml(it.cookingInstructions) + '</div>' : '')
-        );
-      })
-      .join('');
-
-    return (
-      '<div class="tbk-thermal-ticket">' +
-      '<div class="tbk-receipt-center">' +
-      '<div class="tbk-receipt-bold" style="font-size:13px;">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
-      '<div class="tbk-receipt-bold">KITCHEN ORDER TICKET</div>' +
-      '</div>' +
-      (isReprint ? '<div class="tbk-receipt-reprint-tag">*** REPRINT / DUPLICATE ***</div>' : '') +
-      '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-billno">ORDER NO: ' + escapeHtml(o.billNumber) + '</div>' +
-      '<div>Date: ' + escapeHtml(o.displayDate || o.businessDate) + ' &nbsp; ' + escapeHtml(o.displayTime || '') + '</div>' +
-      '<div>Ref: ' + escapeHtml(o.shortOrderRef) + '</div>' +
-      itemsHtml +
-      (o.overallInstructions
-        ? '<div class="tbk-receipt-divider"></div><div class="tbk-kot-note">ORDER NOTE: ' + escapeHtml(o.overallInstructions) + '</div>'
-        : '') +
-      '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-center tbk-receipt-bold" style="font-size:12px;">PREPARE ORDER</div>' +
-      '</div>'
-    );
+    var prefs = window.TBKPrinterService ? window.TBKPrinterService.getPreferences() : { paperWidth: '58mm' };
+    if (window.TBKPrinterService) {
+      return window.TBKPrinterService.buildKotReceiptHtml(receiptData, prefs.paperWidth);
+    }
+    return '';
   }
 
-  /**
-   * Configurable print adapter abstraction (Browser print now; USB/ESC-POS station in future).
-   */
   var TBKPrintAdapter = {
     print: function (receiptData, receiptType) {
-      var mode = (receiptData.restaurant && receiptData.restaurant.printAdapterMode) || 'BROWSER';
-      var customerHtml = buildCustomerReceiptHtml(receiptData);
-      var kotHtml = buildKotReceiptHtml(receiptData);
-      var printRoot = document.getElementById('tbkPrintRoot');
-
-      if (receiptType === 'CUSTOMER') {
-        printRoot.innerHTML = customerHtml;
-      } else if (receiptType === 'KOT') {
-        printRoot.innerHTML = kotHtml;
-      } else {
-        printRoot.innerHTML = customerHtml + '<div class="tbk-print-separator"></div>' + kotHtml;
+      if (window.TBKPrinterService) {
+        return window.TBKPrinterService.printReceipt(receiptData, receiptType);
       }
-
-      if (mode === 'USB_THERMAL_FUTURE' && window.TBKUsbThermalBridge && typeof window.TBKUsbThermalBridge.sendRaw === 'function') {
-        window.TBKUsbThermalBridge.sendRaw(receiptData, receiptType);
-        return 'BRIDGE_DISPATCHED';
-      }
-
-      // Standard browser print dialog (does not falsely claim physical printer completion)
-      window.print();
-      return 'DIALOG_OPENED';
+      return Promise.reject(new Error('Printer service module unavailable.'));
     }
   };
 
+  function setReceiptPrintButtonsDisabled(disabled) {
+    var ids = ['printBothBtn', 'printCustomerBtn', 'printKotBtn'];
+    for (var i = 0; i < ids.length; i++) {
+      var b = document.getElementById(ids[i]);
+      if (b) b.disabled = Boolean(disabled);
+    }
+  }
+
   function openReceiptModal(receiptData, autoFocusPrint) {
     state.activeReceiptData = receiptData;
+    state.isPrinting = false;
+    setReceiptPrintButtonsDisabled(false);
+
+    var prefs = window.TBKPrinterService
+      ? window.TBKPrinterService.getPreferences()
+      : { paperWidth: '58mm', customerEnabled: true, kitchenEnabled: true };
+
     var stage = document.getElementById('receiptPreviewStage');
-    stage.innerHTML = buildCustomerReceiptHtml(receiptData) + buildKotReceiptHtml(receiptData);
+    var blocks = [];
+    if (prefs.customerEnabled !== false) blocks.push(buildCustomerReceiptHtml(receiptData));
+    if (prefs.kitchenEnabled !== false) blocks.push(buildKotReceiptHtml(receiptData));
+    if (blocks.length === 0) {
+      blocks.push('<div class="small text-muted p-3">Both Customer and Kitchen receipts are disabled in Printer Settings.</div>');
+    }
+    stage.innerHTML = blocks.join('');
 
     var noteEl = document.getElementById('receiptPrintStatusNote');
-    noteEl.classList.add('d-none');
+    var errBox = document.getElementById('receiptPrintErrorBox');
+    var helpBox = document.getElementById('receiptSetupHelpBox');
+    var rawbtLink = document.getElementById('rawbtFallbackLink');
+    if (noteEl) noteEl.classList.add('d-none');
+    if (errBox) errBox.classList.add('d-none');
+    if (helpBox) helpBox.classList.add('d-none');
+    if (rawbtLink) rawbtLink.classList.add('d-none');
 
     var label = document.getElementById('receiptModalLabel');
     label.textContent =
-      (receiptData.isReprint ? 'Reprint Preview — ' : 'Saved Bill #') +
+      (receiptData.isReprint ? 'Reprint Preview — ' : 'Saved Order #') +
       receiptData.order.billNumber +
       ' (' + receiptData.order.sessionId + ')';
 
@@ -1185,27 +1105,70 @@
     }
   }
 
-  function triggerPrintAction(receiptType) {
-    if (!state.activeReceiptData) return;
+  function triggerPrintAction(receiptType, prefsOverride) {
+    if (!state.activeReceiptData || state.isPrinting) return;
     var o = state.activeReceiptData.order;
     var action = state.activeReceiptData.isReprint ? 'REPRINT' : 'ORIGINAL';
     var noteEl = document.getElementById('receiptPrintStatusNote');
+    var errBox = document.getElementById('receiptPrintErrorBox');
+    var errMsg = document.getElementById('receiptPrintErrorMsg');
+    var rawbtLink = document.getElementById('rawbtFallbackLink');
 
+    state.isPrinting = true;
+    setReceiptPrintButtonsDisabled(true);
+    if (noteEl) noteEl.classList.add('d-none');
+    if (errBox) errBox.classList.add('d-none');
+
+    var printPromise;
     try {
-      var outcome = TBKPrintAdapter.print(state.activeReceiptData, receiptType);
-      noteEl.textContent =
-        'Print dialog opened for ' + receiptType + '. Click "Confirm Printed" once paper receipt prints.';
-      noteEl.classList.remove('d-none');
-      if (state.token && state.isOnline) {
-        runGas('recordPrintEvent', state.token, o.orderId, receiptType, action, outcome).catch(function () {});
-      }
-    } catch (e) {
-      noteEl.textContent = 'Browser print could not be opened. You can retry or reprint from Bill History.';
-      noteEl.classList.remove('d-none');
-      if (state.token && state.isOnline) {
-        runGas('recordPrintEvent', state.token, o.orderId, receiptType, action, 'FAILED').catch(function () {});
-      }
+      printPromise = window.TBKPrinterService
+        ? window.TBKPrinterService.printReceipt(state.activeReceiptData, receiptType, prefsOverride)
+        : Promise.reject(new Error('Printer service unavailable.'));
+    } catch (syncErr) {
+      printPromise = Promise.reject(syncErr);
     }
+
+    printPromise
+      .then(function (result) {
+        if (result && result.needsSetupHint) {
+          if (errMsg) {
+            errMsg.textContent =
+              'Order saved successfully. ' + (result.message || 'External print app did not open. Use Reprint if needed.');
+          }
+          if (rawbtLink && result.rawbtUrl) {
+            rawbtLink.href = result.rawbtUrl;
+            rawbtLink.classList.remove('d-none');
+          }
+          if (errBox) errBox.classList.remove('d-none');
+        } else if (noteEl) {
+          noteEl.textContent =
+            (result && result.message) ||
+            'Print requested for ' + receiptType + '. Tap "Confirm Printed" once paper prints.';
+          noteEl.classList.remove('d-none');
+        }
+        if (state.token && state.isOnline && o && o.orderId && !state.activeReceiptData.isTestPrint) {
+          var outcome = (result && result.outcome) || 'PRINT_REQUESTED';
+          runGas('recordPrintEvent', state.token, o.orderId, receiptType, action, outcome).catch(function () {});
+        }
+      })
+      .catch(function (err) {
+        var reason = err && err.message ? err.message : 'Printer unavailable';
+        if (errMsg) {
+          errMsg.textContent =
+            'Order saved successfully. Printing could not be completed (' +
+            reason +
+            '). Please check your printer and use the Reprint option.';
+        }
+        if (rawbtLink) rawbtLink.classList.add('d-none');
+        if (errBox) errBox.classList.remove('d-none');
+        if (state.token && state.isOnline && o && o.orderId && !state.activeReceiptData.isTestPrint) {
+          runGas('recordPrintEvent', state.token, o.orderId, receiptType, action, 'FAILED').catch(function () {});
+        }
+      })
+      .finally(function () {
+        state.isPrinting = false;
+        setReceiptPrintButtonsDisabled(false);
+      });
   }
 
   function confirmPrintedManually() {
@@ -1594,6 +1557,7 @@
         applySettingsToUI(state.settings);
         renderResetCounterAndHistory(resetRes);
         populateSettingsForm(state.settings);
+        populatePrinterSettingsForm();
         renderStaffTable(staffRes.staff || []);
       })
       .catch(function (err) {
@@ -1651,6 +1615,81 @@
     document.getElementById('settingRefreshSec').value = s.menuRefreshIntervalSec || 120;
     document.getElementById('settingPrintAdapter').value = s.printAdapterMode || 'BROWSER';
     document.getElementById('settingDemoMode').checked = Boolean(s.demoMode);
+  }
+
+  function readPrinterFormValues() {
+    return {
+      method: document.getElementById('printerMethodSelect').value,
+      paperWidth: document.getElementById('printerPaperWidthSelect').value,
+      copies: Number(document.getElementById('printerCopiesInput').value || 1),
+      customerEnabled: document.getElementById('printerCustomerToggle').checked,
+      kitchenEnabled: document.getElementById('printerKitchenToggle').checked
+    };
+  }
+
+  function updatePrinterConfigStatusUI(prefs) {
+    if (!window.TBKPrinterService) return;
+    var status = window.TBKPrinterService.getConfigurationStatus(prefs);
+    var badge = document.getElementById('printerConfigStatusBadge');
+    var textEl = document.getElementById('printerConfigStatusText');
+    if (badge) {
+      badge.className = 'badge ' + status.badgeClass;
+      badge.textContent = status.badgeLabel;
+    }
+    if (textEl) {
+      textEl.textContent = status.detail;
+    }
+  }
+
+  function populatePrinterSettingsForm() {
+    if (!window.TBKPrinterService) return;
+    var prefs = window.TBKPrinterService.getPreferences();
+    document.getElementById('printerMethodSelect').value = prefs.method;
+    document.getElementById('printerPaperWidthSelect').value = prefs.paperWidth;
+    document.getElementById('printerCopiesInput').value = String(prefs.copies);
+    document.getElementById('printerCustomerToggle').checked = Boolean(prefs.customerEnabled);
+    document.getElementById('printerKitchenToggle').checked = Boolean(prefs.kitchenEnabled);
+    updatePrinterConfigStatusUI(prefs);
+  }
+
+  function handleSavePrinterSettings(e) {
+    e.preventDefault();
+    if (!window.TBKPrinterService) return;
+    var saved = window.TBKPrinterService.savePreferences(readPrinterFormValues());
+    updatePrinterConfigStatusUI(saved);
+    showToast('Printer settings saved on this device.', 'dark');
+  }
+
+  function handlePrinterTestPrint() {
+    if (!window.TBKPrinterService) return;
+    var prefs = window.TBKPrinterService.savePreferences(readPrinterFormValues());
+    updatePrinterConfigStatusUI(prefs);
+    var feedback = document.getElementById('printerTestFeedback');
+    var btn = document.getElementById('printerTestBtn');
+    if (btn) btn.disabled = true;
+    var testReceipt = window.TBKPrinterService.buildTestReceiptData(state.settings);
+
+    window.TBKPrinterService
+      .printReceipt(testReceipt, 'BOTH', prefs)
+      .then(function (res) {
+        updatePrinterConfigStatusUI(prefs);
+        if (feedback) {
+          feedback.className = 'alert alert-info py-2 px-3 small mb-3';
+          feedback.textContent = res.message || 'Test print dispatched.';
+          feedback.classList.remove('d-none');
+        }
+      })
+      .catch(function (err) {
+        updatePrinterConfigStatusUI(prefs);
+        if (feedback) {
+          feedback.className = 'alert alert-danger py-2 px-3 small mb-3';
+          feedback.textContent = 'Test print could not be completed: ' + (err && err.message ? err.message : 'Check printer');
+          feedback.classList.remove('d-none');
+        }
+      })
+      .finally(function () {
+        if (btn) btn.disabled = false;
+      });
   }
 
   function handleSaveRestaurantSettings(e) {
@@ -1994,6 +2033,15 @@
     document.getElementById('printCustomerBtn').addEventListener('click', function () { triggerPrintAction('CUSTOMER'); });
     document.getElementById('printKotBtn').addEventListener('click', function () { triggerPrintAction('KOT'); });
     document.getElementById('confirmPrintedBtn').addEventListener('click', confirmPrintedManually);
+    document.getElementById('fallbackSystemPrintBtn').addEventListener('click', function () {
+      var basePrefs = window.TBKPrinterService ? window.TBKPrinterService.getPreferences() : {};
+      basePrefs.method = 'SYSTEM_PRINT';
+      triggerPrintAction('BOTH', basePrefs);
+    });
+    document.getElementById('togglePrintSetupHelpBtn').addEventListener('click', function () {
+      var box = document.getElementById('receiptSetupHelpBox');
+      if (box) box.classList.toggle('d-none');
+    });
 
     // History events
     document.getElementById('historyApplyFiltersBtn').addEventListener('click', function () { loadOrderHistory(1); });
@@ -2045,6 +2093,14 @@
     });
     document.getElementById('confirmResetBillBtn').addEventListener('click', handleConfirmBillReset);
     document.getElementById('restaurantSettingsForm').addEventListener('submit', handleSaveRestaurantSettings);
+    document.getElementById('devicePrinterForm').addEventListener('submit', handleSavePrinterSettings);
+    document.getElementById('printerTestBtn').addEventListener('click', handlePrinterTestPrint);
+    document.getElementById('printerMethodSelect').addEventListener('change', function () {
+      updatePrinterConfigStatusUI(readPrinterFormValues());
+    });
+    document.getElementById('printerPaperWidthSelect').addEventListener('change', function () {
+      updatePrinterConfigStatusUI(readPrinterFormValues());
+    });
     document.getElementById('addStaffBtn').addEventListener('click', function () { openStaffModal(null); });
     document.getElementById('staffListContainer').addEventListener('click', function (e) {
       var btn = e.target.closest('.edit-staff-btn');

@@ -52,8 +52,10 @@ POS/
 ├── Billing.html            # Counter billing workspace
 ├── History.html            # Paginated bill history, detail modal, reprint & cancel modals
 ├── SalesDashboard.html     # Admin sales dashboard, KPIs, charts, bestselling summary
-├── AdminSettings.html      # Admin Reset Bill Number, restaurant settings, staff & maintenance
-├── ReceiptTemplates.html   # Virtual receipt preview modal & hidden print mount
+├── AdminSettings.html      # Admin Reset Bill Number, restaurant/printer settings, staff & maintenance
+├── ReceiptTemplates.html   # Virtual receipt preview modal, fallback controls & hidden print mount
+├── PrinterService.html     # Thermal receipt formatters (HTML + ESC/POS) & platform print adapters
+├── Logo.html               # Embedded brand logo asset
 ├── appsscript.json         # GAS manifest (Asia/Kolkata, V8, Advanced Sheets v4)
 ├── .clasp.json.example     # Template config for clasp CLI
 ├── .claspignore            # Excludes tests/docs/package files from Apps Script push
@@ -149,13 +151,41 @@ POS/
 
 ---
 
-## Receipt Printing Instructions
+## Receipt Printing & Thermal Printer Setup
 
-- After saving an order, the **Receipt Preview & Print** modal opens automatically.
-- Choose **Print Both Bills**, **Print Customer Bill**, or **Print Kitchen Ticket**.
-- In your browser's print dialog, select your 58mm thermal printer, set margins to **None**, and disable headers/footers.
-- Click **Confirm Printed** to log `STAFF_CONFIRMED` in `Print_History`.
-- On mobile devices, virtual previews work across Android and iOS; physical USB thermal printing depends on device OS/printer support.
+The POS includes a dedicated thermal printing module ([PrinterService.html](file:///c:/Users/Asus%20vivobook%20s15/Desktop/POS/PrinterService.html)) supporting **58mm** (default, 32 columns) and **80mm** (48 columns) receipts, **Customer Bill**, **Kitchen Order (KOT)**, and **Print Both Bills** with manual-tear paper feed.
+
+### Why Portable Bluetooth Printers Need an Android Print App
+Most portable 58mm/80mm thermal printers use **Bluetooth Classic (SPP)**, whereas browser Web Bluetooth (`navigator.bluetooth`) only supports **BLE (GATT)** devices. Pairing a Classic SPP printer in Android settings does not make it directly accessible via Web Bluetooth.
+
+### Android Setup (Recommended: RawBT Print Service)
+1. Pair your portable thermal printer in **Android Settings → Bluetooth** (e.g., PIN `0000` or `1234`).
+2. Install **RawBT Print Service** from the Google Play Store.
+3. Open **RawBT** → **Settings** → choose **Bluetooth**, select your paired printer, and set paper width to **58mm** (or **80mm**). Grant Bluetooth/Nearby Devices permission to RawBT when asked.
+4. In the POS, sign in as Admin (`ADMIN-TBK`) → **Settings → Thermal Printer Settings (This Device)**:
+   - **Printing Method**: `Android Print App (RawBT / Bluetooth Classic)`
+   - **Paper Width**: `58mm` (default) or `80mm`
+   - **Copies**: `1` (or `1–5`)
+   - Toggle **Print Customer Receipt** / **Print Kitchen Receipt (KOT)** as needed
+   - Click **Save Printer Settings** (stored locally per device in `localStorage`) and tap **Test Print**.
+5. Works in **Android Chrome** and **installed PWA mode** (`Add to Home Screen`). When you tap **Print Both Bills**, Android launches RawBT via `rawbt:base64,...` from your direct button tap.
+
+### Android Alternative (System Print Service)
+- If you prefer Android's built-in print dialog, install a compatible Android Print Service app (such as RawBT Print Service or Bluetooth Printer+), enable it under **Android Settings → Connected devices → Connection preferences → Printing**, set POS Printing Method to **System Print**, and choose your thermal printer in the print sheet.
+
+### Windows Desktop / Laptop Setup (USB or Bluetooth Driver)
+1. Install your thermal printer's Windows USB or Bluetooth driver in **Windows Settings → Bluetooth & devices → Printers & scanners**.
+2. In POS **Settings → Thermal Printer Settings**, select **System Print** and **58mm** (or **80mm**).
+3. When printing, select your thermal printer in the browser print dialog, set **Margins: None**, and disable **Headers and footers**. *(Standard browsers display the print dialog unless configured with `--kiosk-printing` or a local print service.)*
+
+### Optional Web Bluetooth BLE
+- Only select **Web Bluetooth BLE** if your printer explicitly supports **BLE (GATT)** serial service. Classic SPP printers will not appear in the BLE chooser.
+
+### Troubleshooting Printing Issues
+- **External app did not open / RawBT missing**: Use the **Open RawBT App** fallback link or **Use System Print** shown in the receipt modal, or install RawBT Print Service and verify printer selection inside RawBT.
+- **Bluetooth disabled or printer switched off**: Your order is already safely saved in Google Sheets (`Orders` & `Order_Items`). Turn the printer on, open **History**, select the order, and use **Reprint Both**, **Reprint Customer**, or **Reprint KOT** — reprinting never creates duplicate orders or increments order numbers.
+- **Rupee symbol prints as garbage characters**: The ESC/POS encoder automatically converts `₹` to `Rs.` for reliable ASCII thermal printing.
+- **Blank pages in Windows System Print**: Confirm **Paper Width** matches your printer (`58mm` / `80mm`) and **Margins** are set to **None**.
 
 ---
 

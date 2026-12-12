@@ -63,6 +63,46 @@
     font-weight: 600;
   }
 
+  .tbk-login-logo-img {
+    width: 196px;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 360 / 233;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+  }
+
+  .tbk-header-logo-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #FFFFFF;
+    border: 1.5px solid var(--tbk-copper);
+    border-radius: 8px;
+    padding: 2px 5px;
+    flex-shrink: 0;
+    line-height: 0;
+  }
+
+  .tbk-header-logo-img {
+    height: 32px;
+    width: auto;
+    aspect-ratio: 360 / 233;
+    object-fit: contain;
+    display: block;
+  }
+
+  .tbk-receipt-logo-img {
+    width: 96px;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 360 / 233;
+    object-fit: contain;
+    display: inline-block;
+    filter: grayscale(100%) contrast(1.35);
+  }
+
   .tbk-nav-pill {
     color: rgba(243, 234, 223, 0.82);
     background: transparent;
@@ -514,6 +554,9 @@
     .tbk-brand-title {
       font-size: 0.88rem;
     }
+    .tbk-header-logo-img {
+      height: 26px;
+    }
     .tbk-bill-preview-chip,
     .tbk-status-chip {
       font-size: 0.72rem;
@@ -648,6 +691,38 @@
     border: 1px solid #CFC8BC;
     box-shadow: 0 2px 6px rgba(0,0,0,0.08);
   }
+  .tbk-ticket-58 {
+    width: 58mm;
+  }
+  .tbk-ticket-80 {
+    width: 80mm;
+  }
+
+  .tbk-receipt-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 11px;
+  }
+  .tbk-receipt-table th,
+  .tbk-receipt-table td {
+    padding: 2px 1px;
+    vertical-align: top;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .tbk-receipt-table thead th {
+    border-bottom: 1px dashed #000000;
+    font-weight: 700;
+  }
+  .tbk-col-no { width: 22%; text-align: left; }
+  .tbk-col-item { width: 54%; text-align: left; }
+  .tbk-col-qty { width: 16%; text-align: right; }
+  .tbk-col-amt { width: 28%; text-align: right; }
+  .tbk-kot-qty-cell {
+    font-size: 13px;
+    font-weight: 700;
+  }
 
   .tbk-receipt-center { text-align: center; }
   .tbk-receipt-bold { font-weight: 700; }
@@ -729,14 +804,20 @@
       margin: 0 !important;
       padding: 2mm 2.5mm !important;
       page-break-inside: avoid;
+      break-inside: avoid;
     }
 
     #tbkPrintRoot .tbk-print-separator {
       page-break-after: always;
       break-after: page;
-      height: 4mm;
+      height: 2mm;
       border-bottom: 1px dashed #000000;
-      margin-bottom: 3mm;
+      margin-bottom: 2mm;
+    }
+
+    #tbkPrintRoot .tbk-print-separator:last-child {
+      page-break-after: auto;
+      break-after: auto;
     }
   }
 </style>

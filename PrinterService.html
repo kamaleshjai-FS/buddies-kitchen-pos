@@ -1,0 +1,1021 @@
+<script>
+/**
+ * The Buddies Kitchen — Reusable Thermal Printing Service & Platform Adapters
+ *
+ * Separates receipt formatting (HTML + ESC/POS) from printer transport adapters:
+ *   1. ANDROID_APP        — Android Bluetooth Classic SPP via RawBT (rawbt:base64,... / intent:)
+ *   2. SYSTEM_PRINT       — Windows USB/Bluetooth printer drivers & Android Print Service (window.print)
+ *   3. WEB_BLUETOOTH_BLE  — Optional Web Bluetooth GATT (BLE printers only; NOT Bluetooth Classic SPP)
+ */
+(function (global) {
+  'use strict';
+
+  var STORAGE_KEY = 'tbk_pos_printer_settings_v1';
+
+  var METHODS = {
+    ANDROID_APP: 'ANDROID_APP',
+    SYSTEM_PRINT: 'SYSTEM_PRINT',
+    WEB_BLUETOOTH_BLE: 'WEB_BLUETOOTH_BLE'
+  };
+
+  // Standard ESC/POS command bytes (no automatic cutter command by default)
+  var ESC = 0x1b;
+  var GS = 0x1d;
+  var LF = 0x0a;
+
+  // Common BLE serial-over-GATT service/characteristic UUIDs used by BLE thermal printers
+  var BLE_PRINTER_PROFILES = [
+    { service: '000018f0-0000-1000-8000-00805f9b34fb', characteristic: '00002af1-0000-1000-8000-00805f9b34fb' },
+    { service: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', characteristic: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f' },
+    { service: '49535343-fe7d-4ae5-8fa9-9fafd205e455', characteristic: '49535343-8841-43f4-a8d4-ecbe34729bb3' },
+    { service: '0000ffe0-0000-1000-8000-00805f9b34fb', characteristic: '0000ffe1-0000-1000-8000-00805f9b34fb' }
+  ];
+
+  var bleSession = {
+    device: null,
+    characteristic: null
+  };
+
+  function isAndroidDevice() {
+    var ua = typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '';
+    return /Android/i.test(ua);
+  }
+
+  function isStandalonePwa() {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function getDefaultMethod() {
+    return isAndroidDevice() ? METHODS.ANDROID_APP : METHODS.SYSTEM_PRINT;
+  }
+
+  function normalizePreferences(raw) {
+    var src = raw && typeof raw === 'object' ? raw : {};
+    var method = src.method;
+    if (method !== METHODS.ANDROID_APP && method !== METHODS.SYSTEM_PRINT && method !== METHODS.WEB_BLUETOOTH_BLE) {
+      method = getDefaultMethod();
+    }
+    var paperWidth = src.paperWidth === '80mm' ? '80mm' : '58mm';
+    var copies = parseInt(src.copies, 10);
+    if (isNaN(copies) || copies < 1) copies = 1;
+    if (copies > 5) copies = 5;
+
+    return {
+      method: method,
+      paperWidth: paperWidth,
+      copies: copies,
+      customerEnabled: src.customerEnabled !== false,
+      kitchenEnabled: src.kitchenEnabled !== false,
+      androidBridgeApp: src.androidBridgeApp === 'RAWBT_INTENT' ? 'RAWBT_INTENT' : 'RAWBT'
+    };
+  }
+
+  function getPreferences() {
+    try {
+      var saved = global.localStorage ? global.localStorage.getItem(STORAGE_KEY) : null;
+      if (saved) {
+        return normalizePreferences(JSON.parse(saved));
+      }
+    } catch (e) {
+      // Ignore storage read issues and fall back to defaults
+    }
+    return normalizePreferences(null);
+  }
+
+  function savePreferences(prefsInput) {
+    var normalized = normalizePreferences(prefsInput);
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+      }
+    } catch (e) {
+      // Ignore storage quota issues
+    }
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.style.setProperty('--receipt-width', normalized.paperWidth);
+    }
+    return normalized;
+  }
+
+  function getColumnWidth(paperWidth) {
+    return paperWidth === '80mm' ? 48 : 32;
+  }
+
+  function getConfigurationStatus(prefsInput) {
+    var prefs = normalizePreferences(prefsInput || getPreferences());
+    var cols = getColumnWidth(prefs.paperWidth);
+
+    if (prefs.method === METHODS.ANDROID_APP) {
+      return {
+        verifiedConnected: false,
+        badgeClass: 'text-bg-primary',
+        badgeLabel: 'Configured (External App)',
+        detail:
+          'Configured: Android Print App (RawBT) · ' +
+          prefs.paperWidth +
+          ' (' +
+          cols +
+          ' cols) · Uses Bluetooth Classic SPP via installed Android print app.'
+      };
+    }
+
+    if (prefs.method === METHODS.WEB_BLUETOOTH_BLE) {
+      var supported = typeof navigator !== 'undefined' && Boolean(navigator.bluetooth);
+      var connected = Boolean(
+        bleSession.device &&
+        bleSession.device.gatt &&
+        bleSession.device.gatt.connected &&
+        bleSession.characteristic
+      );
+      if (!supported) {
+        return {
+          verifiedConnected: false,
+          badgeClass: 'text-bg-danger',
+          badgeLabel: 'BLE Unsupported',
+          detail:
+            'Web Bluetooth BLE is unavailable in this browser. Use Android Print App (RawBT) for Bluetooth Classic SPP printers.'
+        };
+      }
+      if (connected) {
+        return {
+          verifiedConnected: true,
+          badgeClass: 'text-bg-success',
+          badgeLabel: 'BLE Connected',
+          detail: 'Connected BLE Printer: ' + (bleSession.device.name || 'Bluetooth Thermal Printer')
+        };
+      }
+      return {
+        verifiedConnected: false,
+        badgeClass: 'text-bg-warning',
+        badgeLabel: 'BLE Not Connected',
+        detail:
+          'Configured: Web Bluetooth BLE (' +
+          prefs.paperWidth +
+          '). Note: Only BLE GATT printers are supported — paired Bluetooth Classic SPP printers require Android Print App.'
+      };
+    }
+
+    return {
+      verifiedConnected: false,
+      badgeClass: 'text-bg-dark',
+      badgeLabel: 'Configured (System Print)',
+      detail:
+        'Configured: System Print Dialog · ' +
+        prefs.paperWidth +
+        ' · Uses Windows printer drivers or Android Print Service.'
+    };
+  }
+
+  /* ---------------- Text & Receipt Formatting Helpers ---------------- */
+
+  function sanitizeAscii(text) {
+    return String(text === null || text === undefined ? '' : text)
+      .replace(/₹/g, 'Rs.')
+      .replace(/[—–]/g, '-')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatDecimal(num) {
+    var val = Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
+    return val.toFixed(2);
+  }
+
+  function formatDisplayDateSlash(rawDate, businessDate) {
+    var s = String(rawDate || '').trim();
+    if (/^\d{2}-\d{2}-\d{4}$/.test(s)) {
+      return s.replace(/-/g, '/');
+    }
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+      return s;
+    }
+    var b = String(businessDate || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(b)) {
+      var parts = b.split('-');
+      return parts[2] + '/' + parts[1] + '/' + parts[0];
+    }
+    return s || b || '-';
+  }
+
+  function wrapText(text, maxWidth) {
+    var clean = sanitizeAscii(text);
+    if (!clean) return [''];
+    var words = clean.split(' ');
+    var lines = [];
+    var current = '';
+    for (var i = 0; i < words.length; i++) {
+      var word = words[i];
+      if (word.length > maxWidth) {
+        if (current) {
+          lines.push(current);
+          current = '';
+        }
+        while (word.length > maxWidth) {
+          lines.push(word.slice(0, maxWidth));
+          word = word.slice(maxWidth);
+        }
+        current = word;
+      } else if (!current) {
+        current = word;
+      } else if (current.length + 1 + word.length <= maxWidth) {
+        current += ' ' + word;
+      } else {
+        lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function centerLine(text, width) {
+    var clean = sanitizeAscii(text);
+    if (clean.length >= width) return clean.slice(0, width);
+    var leftPad = Math.floor((width - clean.length) / 2);
+    return new Array(leftPad + 1).join(' ') + clean;
+  }
+
+  function padRight(text, len) {
+    var s = String(text || '');
+    if (s.length >= len) return s.slice(0, len);
+    return s + new Array(len - s.length + 1).join(' ');
+  }
+
+  function padLeft(text, len) {
+    var s = String(text || '');
+    if (s.length >= len) return s.slice(0, len);
+    return new Array(len - s.length + 1).join(' ') + s;
+  }
+
+  function twoColLine(leftText, rightText, width) {
+    var left = sanitizeAscii(leftText);
+    var right = sanitizeAscii(rightText);
+    var minGap = 1;
+    var maxLeft = Math.max(1, width - right.length - minGap);
+    if (left.length > maxLeft) {
+      left = left.slice(0, maxLeft);
+    }
+    var spaces = Math.max(1, width - left.length - right.length);
+    return left + new Array(spaces + 1).join(' ') + right;
+  }
+
+  function buildDivider(width) {
+    return new Array(width + 1).join('-');
+  }
+
+  /**
+   * Formats Customer Receipt as fixed-width thermal plain text (32 cols for 58mm, 48 cols for 80mm).
+   */
+  function formatCustomerReceiptText(receiptData, paperWidth) {
+    var width = getColumnWidth(paperWidth);
+    var o = receiptData.order || {};
+    var r = receiptData.restaurant || {};
+    var div = buildDivider(width);
+    var dateStr = formatDisplayDateSlash(o.displayDate, o.businessDate);
+    var timeStr = sanitizeAscii(o.displayTime || '');
+    var qtyWidth = 4;
+    var amtWidth = 9;
+    var nameWidth = width - qtyWidth - amtWidth - 2; // 2 space separators
+
+    var lines = [];
+    lines.push(centerLine(r.name || 'THE BUDDIES KITCHEN', width));
+    if (r.address) {
+      wrapText(r.address, width).forEach(function (ln) { lines.push(centerLine(ln, width)); });
+    }
+    if (r.contactNumber) {
+      lines.push(centerLine('Ph: ' + r.contactNumber, width));
+    }
+    lines.push(centerLine('CUSTOMER BILL', width));
+    if (receiptData.isReprint) lines.push(centerLine('*** REPRINT / DUPLICATE ***', width));
+    if (o.orderStatus === 'CANCELLED') lines.push(centerLine('*** CANCELLED BILL ***', width));
+    if (receiptData.isTestPrint) lines.push(centerLine('*** TEST PRINT ***', width));
+    lines.push(div);
+    lines.push('Order No: ' + sanitizeAscii(o.billNumber || '000'));
+    lines.push('Date: ' + dateStr);
+    if (timeStr) lines.push('Time: ' + timeStr);
+    if (o.customerName) lines.push('Customer: ' + sanitizeAscii(o.customerName));
+    if (o.staffName) lines.push('Staff: ' + sanitizeAscii(o.staffName));
+    lines.push(div);
+    lines.push(padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth) + ' ' + padLeft('AMOUNT', amtWidth));
+
+    (o.items || []).forEach(function (it) {
+      var wrappedName = wrapText(it.foodName || '', nameWidth);
+      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
+      var amtStr = padLeft(formatDecimal(it.lineTotal), amtWidth);
+      lines.push(padRight(wrappedName[0], nameWidth) + ' ' + qtyStr + ' ' + amtStr);
+      for (var w = 1; w < wrappedName.length; w++) {
+        lines.push(wrappedName[w]);
+      }
+    });
+
+    lines.push(div);
+    lines.push(twoColLine('TOTAL:', 'Rs.' + formatDecimal(o.grandTotal), width));
+    lines.push('Payment: ' + sanitizeAscii(o.paymentMethod || '') + ' (' + sanitizeAscii(o.paymentStatus || '') + ')');
+    if (o.paymentMethod === 'CASH' && Number(o.amountReceived) > 0) {
+      lines.push(twoColLine('Cash Recd:', 'Rs.' + formatDecimal(o.amountReceived), width));
+      lines.push(twoColLine('Change:', 'Rs.' + formatDecimal(o.changeAmount), width));
+    }
+    lines.push(div);
+    var footerLines = wrapText(r.footer || 'THANK YOU! VISIT AGAIN', width);
+    footerLines.forEach(function (fl) {
+      lines.push(centerLine(fl, width));
+    });
+    return lines.join('\n');
+  }
+
+  /**
+   * Formats Kitchen Order Ticket (KOT) as fixed-width thermal plain text — strictly NO prices or payment info.
+   */
+  function formatKitchenReceiptText(receiptData, paperWidth) {
+    var width = getColumnWidth(paperWidth);
+    var o = receiptData.order || {};
+    var r = receiptData.restaurant || {};
+    var div = buildDivider(width);
+    var itemNoWidth = 8;
+    var qtyWidth = 4;
+    var nameWidth = width - itemNoWidth - qtyWidth - 2;
+
+    var lines = [];
+    lines.push(centerLine(r.name || 'THE BUDDIES KITCHEN', width));
+    lines.push(centerLine('KITCHEN ORDER', width));
+    if (receiptData.isReprint) lines.push(centerLine('*** REPRINT / DUPLICATE ***', width));
+    if (receiptData.isTestPrint) lines.push(centerLine('*** TEST PRINT ***', width));
+    lines.push(div);
+    lines.push(centerLine('ORDER NO: ' + sanitizeAscii(o.billNumber || '000'), width));
+    if (o.displayTime) {
+      lines.push(centerLine('Time: ' + sanitizeAscii(o.displayTime), width));
+    }
+    lines.push(div);
+    lines.push(padRight('ITEM NO', itemNoWidth) + ' ' + padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth));
+
+    var instructions = [];
+    (o.items || []).forEach(function (it) {
+      var numStr = padRight(sanitizeAscii(it.itemNumber || ''), itemNoWidth);
+      var wrappedName = wrapText(it.foodName || '', nameWidth);
+      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
+      lines.push(numStr + ' ' + padRight(wrappedName[0], nameWidth) + ' ' + qtyStr);
+      for (var w = 1; w < wrappedName.length; w++) {
+        lines.push(new Array(itemNoWidth + 2).join(' ') + wrappedName[w]);
+      }
+      if (it.cookingInstructions) {
+        instructions.push('#' + sanitizeAscii(it.itemNumber) + ': ' + sanitizeAscii(it.cookingInstructions));
+      }
+    });
+
+    if (o.overallInstructions) {
+      instructions.push('Order: ' + sanitizeAscii(o.overallInstructions));
+    }
+
+    lines.push(div);
+    if (instructions.length > 0) {
+      lines.push('COOKING INSTRUCTIONS:');
+      instructions.forEach(function (inst) {
+        wrapText(inst, width).forEach(function (ln) {
+          lines.push(ln);
+        });
+      });
+      lines.push(div);
+    }
+    return lines.join('\n');
+  }
+
+  /* ---------------- HTML Receipt Builders (Preview + System Print) ---------------- */
+
+  function buildCustomerReceiptHtml(receiptData, paperWidth) {
+    var o = receiptData.order || {};
+    var r = receiptData.restaurant || {};
+    var isReprint = Boolean(receiptData.isReprint);
+    var dateStr = formatDisplayDateSlash(o.displayDate, o.businessDate);
+    var timeStr = o.displayTime || '';
+    var widthClass = (paperWidth || r.paperWidth) === '80mm' ? 'tbk-ticket-80' : 'tbk-ticket-58';
+
+    var itemsRows = (o.items || [])
+      .map(function (it) {
+        return (
+          '<tr>' +
+          '<td class="tbk-col-item">' + escapeHtml(it.foodName) + '</td>' +
+          '<td class="tbk-col-qty">' + escapeHtml(it.quantity) + '</td>' +
+          '<td class="tbk-col-amt">' + escapeHtml(formatDecimal(it.lineTotal)) + '</td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+
+    var cashExtra = '';
+    if (o.paymentMethod === 'CASH' && Number(o.amountReceived) > 0) {
+      cashExtra =
+        '<div class="tbk-receipt-row"><span>Cash Recd:</span><span>Rs.' + escapeHtml(formatDecimal(o.amountReceived)) + '</span></div>' +
+        '<div class="tbk-receipt-row"><span>Change:</span><span>Rs.' + escapeHtml(formatDecimal(o.changeAmount)) + '</span></div>';
+    }
+
+    return (
+      '<div class="tbk-thermal-ticket ' + widthClass + '">' +
+      '<div class="tbk-receipt-center">' +
+      '<div class="tbk-receipt-bold" style="font-size:13.5px;">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
+      (r.address ? '<div style="font-size:10px;">' + escapeHtml(r.address) + '</div>' : '') +
+      (r.contactNumber ? '<div style="font-size:10px;">Ph: ' + escapeHtml(r.contactNumber) + '</div>' : '') +
+      '<div class="tbk-receipt-bold" style="margin-top:2px;">CUSTOMER BILL</div>' +
+      '</div>' +
+      (isReprint ? '<div class="tbk-receipt-reprint-tag">*** REPRINT / DUPLICATE ***</div>' : '') +
+      (o.orderStatus === 'CANCELLED' ? '<div class="tbk-receipt-reprint-tag">*** CANCELLED BILL ***</div>' : '') +
+      (receiptData.isTestPrint ? '<div class="tbk-receipt-reprint-tag">*** TEST PRINT ***</div>' : '') +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<div class="tbk-receipt-billno">Order No: ' + escapeHtml(o.billNumber) + '</div>' +
+      '<div>Date: ' + escapeHtml(dateStr) + '</div>' +
+      (timeStr ? '<div>Time: ' + escapeHtml(timeStr) + '</div>' : '') +
+      (o.customerName ? '<div>Customer: ' + escapeHtml(o.customerName) + '</div>' : '') +
+      (o.staffName ? '<div>Staff: ' + escapeHtml(o.staffName) + '</div>' : '') +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<table class="tbk-receipt-table">' +
+      '<thead><tr><th class="tbk-col-item">ITEM</th><th class="tbk-col-qty">QTY</th><th class="tbk-col-amt">AMOUNT</th></tr></thead>' +
+      '<tbody>' + itemsRows + '</tbody>' +
+      '</table>' +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<div class="tbk-receipt-row tbk-receipt-bold" style="font-size:14px;">' +
+      '<span>TOTAL:</span>' +
+      '<span>Rs.' + escapeHtml(formatDecimal(o.grandTotal)) + '</span>' +
+      '</div>' +
+      '<div class="tbk-receipt-row"><span>Payment:</span><span class="tbk-receipt-bold">' + escapeHtml(o.paymentMethod) + ' (' + escapeHtml(o.paymentStatus) + ')</span></div>' +
+      cashExtra +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<div class="tbk-receipt-center tbk-receipt-bold" style="font-size:10.5px;">' + escapeHtml(r.footer || 'THANK YOU! VISIT AGAIN') + '</div>' +
+      '</div>'
+    );
+  }
+
+  function buildKotReceiptHtml(receiptData, paperWidth) {
+    var o = receiptData.order || {};
+    var r = receiptData.restaurant || {};
+    var isReprint = Boolean(receiptData.isReprint);
+    var widthClass = (paperWidth || r.paperWidth) === '80mm' ? 'tbk-ticket-80' : 'tbk-ticket-58';
+    var instructions = [];
+
+    var itemsRows = (o.items || [])
+      .map(function (it) {
+        if (it.cookingInstructions) {
+          instructions.push('#' + it.itemNumber + ': ' + it.cookingInstructions);
+        }
+        return (
+          '<tr>' +
+          '<td class="tbk-col-no tbk-receipt-bold">' + escapeHtml(it.itemNumber) + '</td>' +
+          '<td class="tbk-col-item tbk-receipt-bold">' + escapeHtml(it.foodName) + '</td>' +
+          '<td class="tbk-col-qty tbk-kot-qty-cell">' + escapeHtml(it.quantity) + '</td>' +
+          '</tr>'
+        );
+      })
+      .join('');
+
+    if (o.overallInstructions) {
+      instructions.push('Order: ' + o.overallInstructions);
+    }
+
+    var instrHtml = '';
+    if (instructions.length > 0) {
+      instrHtml =
+        '<div class="tbk-receipt-divider"></div>' +
+        '<div class="tbk-receipt-bold" style="font-size:11.5px;">COOKING INSTRUCTIONS:</div>' +
+        instructions
+          .map(function (line) {
+            return '<div class="tbk-kot-note">' + escapeHtml(line) + '</div>';
+          })
+          .join('');
+    }
+
+    return (
+      '<div class="tbk-thermal-ticket ' + widthClass + '">' +
+      '<div class="tbk-receipt-center">' +
+      '<div class="tbk-receipt-bold" style="font-size:13.5px;">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
+      '<div class="tbk-receipt-bold">KITCHEN ORDER</div>' +
+      '</div>' +
+      (isReprint ? '<div class="tbk-receipt-reprint-tag">*** REPRINT / DUPLICATE ***</div>' : '') +
+      (receiptData.isTestPrint ? '<div class="tbk-receipt-reprint-tag">*** TEST PRINT ***</div>' : '') +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<div class="tbk-receipt-center tbk-receipt-billno">ORDER NO: ' + escapeHtml(o.billNumber) + '</div>' +
+      (o.displayTime ? '<div class="tbk-receipt-center" style="font-size:10.5px;">Time: ' + escapeHtml(o.displayTime) + '</div>' : '') +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<table class="tbk-receipt-table">' +
+      '<thead><tr><th class="tbk-col-no">ITEM NO</th><th class="tbk-col-item">ITEM</th><th class="tbk-col-qty">QTY</th></tr></thead>' +
+      '<tbody>' + itemsRows + '</tbody>' +
+      '</table>' +
+      instrHtml +
+      '<div class="tbk-receipt-divider"></div>' +
+      '</div>'
+    );
+  }
+
+  /* ---------------- ESC/POS Binary Encoder ---------------- */
+
+  function pushAsciiBytes(arr, str) {
+    var clean = sanitizeAscii(str);
+    for (var i = 0; i < clean.length; i++) {
+      arr.push(clean.charCodeAt(i) & 0x7f);
+    }
+  }
+
+  function pushLine(arr, str) {
+    pushAsciiBytes(arr, str);
+    arr.push(LF);
+  }
+
+  function pushEscInit(arr) {
+    arr.push(ESC, 0x40); // ESC @
+  }
+
+  function pushEscAlign(arr, mode) {
+    // 0 = left, 1 = center, 2 = right
+    arr.push(ESC, 0x61, mode);
+  }
+
+  function pushEscBold(arr, on) {
+    arr.push(ESC, 0x45, on ? 1 : 0);
+  }
+
+  function pushEscDoubleSize(arr, on) {
+    // GS ! n (0x11 = double width + double height, 0x00 = normal)
+    arr.push(GS, 0x21, on ? 0x11 : 0x00);
+  }
+
+  function pushEscFeedLines(arr, count) {
+    arr.push(ESC, 0x64, Math.min(Math.max(count || 1, 1), 10));
+  }
+
+  function appendCustomerEscPos(arr, receiptData, paperWidth) {
+    var width = getColumnWidth(paperWidth);
+    var o = receiptData.order || {};
+    var r = receiptData.restaurant || {};
+    var div = buildDivider(width);
+    var dateStr = formatDisplayDateSlash(o.displayDate, o.businessDate);
+    var timeStr = sanitizeAscii(o.displayTime || '');
+    var qtyWidth = 4;
+    var amtWidth = 9;
+    var nameWidth = width - qtyWidth - amtWidth - 2;
+
+    pushEscInit(arr);
+    pushEscAlign(arr, 1);
+    pushEscBold(arr, true);
+    pushLine(arr, r.name || 'THE BUDDIES KITCHEN');
+    pushEscBold(arr, false);
+    if (r.address) {
+      wrapText(r.address, width).forEach(function (ln) { pushLine(arr, ln); });
+    }
+    if (r.contactNumber) {
+      pushLine(arr, 'Ph: ' + r.contactNumber);
+    }
+    pushEscBold(arr, true);
+    pushLine(arr, 'CUSTOMER BILL');
+    if (receiptData.isReprint) pushLine(arr, '*** REPRINT / DUPLICATE ***');
+    if (o.orderStatus === 'CANCELLED') pushLine(arr, '*** CANCELLED BILL ***');
+    if (receiptData.isTestPrint) pushLine(arr, '*** TEST PRINT ***');
+    pushEscBold(arr, false);
+
+    pushEscAlign(arr, 0);
+    pushLine(arr, div);
+    pushEscBold(arr, true);
+    pushLine(arr, 'Order No: ' + sanitizeAscii(o.billNumber || '000'));
+    pushEscBold(arr, false);
+    pushLine(arr, 'Date: ' + dateStr);
+    if (timeStr) pushLine(arr, 'Time: ' + timeStr);
+    if (o.customerName) pushLine(arr, 'Customer: ' + sanitizeAscii(o.customerName));
+    if (o.staffName) pushLine(arr, 'Staff: ' + sanitizeAscii(o.staffName));
+    pushLine(arr, div);
+
+    pushEscBold(arr, true);
+    pushLine(arr, padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth) + ' ' + padLeft('AMOUNT', amtWidth));
+    pushEscBold(arr, false);
+
+    (o.items || []).forEach(function (it) {
+      var wrappedName = wrapText(it.foodName || '', nameWidth);
+      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
+      var amtStr = padLeft(formatDecimal(it.lineTotal), amtWidth);
+      pushLine(arr, padRight(wrappedName[0], nameWidth) + ' ' + qtyStr + ' ' + amtStr);
+      for (var w = 1; w < wrappedName.length; w++) {
+        pushLine(arr, wrappedName[w]);
+      }
+    });
+
+    pushLine(arr, div);
+    pushEscBold(arr, true);
+    pushLine(arr, twoColLine('TOTAL:', 'Rs.' + formatDecimal(o.grandTotal), width));
+    pushEscBold(arr, false);
+    pushLine(arr, 'Payment: ' + sanitizeAscii(o.paymentMethod || '') + ' (' + sanitizeAscii(o.paymentStatus || '') + ')');
+    if (o.paymentMethod === 'CASH' && Number(o.amountReceived) > 0) {
+      pushLine(arr, twoColLine('Cash Recd:', 'Rs.' + formatDecimal(o.amountReceived), width));
+      pushLine(arr, twoColLine('Change:', 'Rs.' + formatDecimal(o.changeAmount), width));
+    }
+    pushLine(arr, div);
+    pushEscAlign(arr, 1);
+    wrapText(r.footer || 'THANK YOU! VISIT AGAIN', width).forEach(function (fl) {
+      pushLine(arr, fl);
+    });
+    pushEscAlign(arr, 0);
+  }
+
+  function appendKitchenEscPos(arr, receiptData, paperWidth) {
+    var width = getColumnWidth(paperWidth);
+    var o = receiptData.order || {};
+    var r = receiptData.restaurant || {};
+    var div = buildDivider(width);
+    var itemNoWidth = 8;
+    var qtyWidth = 4;
+    var nameWidth = width - itemNoWidth - qtyWidth - 2;
+
+    pushEscInit(arr);
+    pushEscAlign(arr, 1);
+    pushEscBold(arr, true);
+    pushLine(arr, r.name || 'THE BUDDIES KITCHEN');
+    pushLine(arr, 'KITCHEN ORDER');
+    if (receiptData.isReprint) pushLine(arr, '*** REPRINT / DUPLICATE ***');
+    if (receiptData.isTestPrint) pushLine(arr, '*** TEST PRINT ***');
+    pushEscBold(arr, false);
+
+    pushEscAlign(arr, 0);
+    pushLine(arr, div);
+    pushEscAlign(arr, 1);
+    pushEscBold(arr, true);
+    pushEscDoubleSize(arr, true);
+    pushLine(arr, 'ORDER NO: ' + sanitizeAscii(o.billNumber || '000'));
+    pushEscDoubleSize(arr, false);
+    pushEscBold(arr, false);
+    if (o.displayTime) pushLine(arr, 'Time: ' + sanitizeAscii(o.displayTime));
+    pushEscAlign(arr, 0);
+    pushLine(arr, div);
+
+    pushEscBold(arr, true);
+    pushLine(arr, padRight('ITEM NO', itemNoWidth) + ' ' + padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth));
+    pushEscBold(arr, false);
+
+    var instructions = [];
+    (o.items || []).forEach(function (it) {
+      var numStr = padRight(sanitizeAscii(it.itemNumber || ''), itemNoWidth);
+      var wrappedName = wrapText(it.foodName || '', nameWidth);
+      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
+      pushLine(arr, numStr + ' ' + padRight(wrappedName[0], nameWidth) + ' ' + qtyStr);
+      for (var w = 1; w < wrappedName.length; w++) {
+        pushLine(arr, new Array(itemNoWidth + 2).join(' ') + wrappedName[w]);
+      }
+      if (it.cookingInstructions) {
+        instructions.push('#' + sanitizeAscii(it.itemNumber) + ': ' + sanitizeAscii(it.cookingInstructions));
+      }
+    });
+
+    if (o.overallInstructions) {
+      instructions.push('Order: ' + sanitizeAscii(o.overallInstructions));
+    }
+
+    pushLine(arr, div);
+    if (instructions.length > 0) {
+      pushEscBold(arr, true);
+      pushLine(arr, 'COOKING INSTRUCTIONS:');
+      pushEscBold(arr, false);
+      instructions.forEach(function (inst) {
+        wrapText(inst, width).forEach(function (ln) {
+          pushLine(arr, ln);
+        });
+      });
+      pushLine(arr, div);
+    }
+  }
+
+  function resolveEffectiveSections(receiptType, prefs) {
+    if (receiptType === 'CUSTOMER') {
+      return { customer: true, kitchen: false };
+    }
+    if (receiptType === 'KOT') {
+      return { customer: false, kitchen: true };
+    }
+    return {
+      customer: prefs.customerEnabled !== false,
+      kitchen: prefs.kitchenEnabled !== false
+    };
+  }
+
+  /**
+   * Builds combined ESC/POS Uint8Array respecting toggles, copies, and manual tear feeds.
+   * Never emits automatic cutter commands.
+   */
+  function buildEscPosJobBytes(receiptData, receiptType, prefsInput) {
+    var prefs = normalizePreferences(prefsInput || getPreferences());
+    var sections = resolveEffectiveSections(receiptType, prefs);
+    if (!sections.customer && !sections.kitchen) {
+      throw new Error('Both Customer Receipt and Kitchen Receipt are turned off in Printer Settings.');
+    }
+
+    var paperWidth = prefs.paperWidth || (receiptData.restaurant && receiptData.restaurant.paperWidth) || '58mm';
+    var width = getColumnWidth(paperWidth);
+    var arr = [];
+
+    for (var copy = 0; copy < prefs.copies; copy++) {
+      if (sections.customer) {
+        appendCustomerEscPos(arr, receiptData, paperWidth);
+        if (sections.kitchen || copy < prefs.copies - 1) {
+          // Paper feed + manual tear marker between receipts
+          pushEscFeedLines(arr, 3);
+          pushLine(arr, centerLine('- - - TEAR HERE - - -', width));
+          pushEscFeedLines(arr, 2);
+        }
+      }
+      if (sections.kitchen) {
+        appendKitchenEscPos(arr, receiptData, paperWidth);
+        if (copy < prefs.copies - 1) {
+          pushEscFeedLines(arr, 3);
+          pushLine(arr, centerLine('- - - TEAR HERE - - -', width));
+          pushEscFeedLines(arr, 2);
+        }
+      }
+    }
+
+    // Final paper feed so user can tear cleanly without automatic cutter command
+    pushEscFeedLines(arr, 4);
+    return new Uint8Array(arr);
+  }
+
+  function uint8ArrayToBase64(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.byteLength; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return global.btoa(binary);
+  }
+
+  /* ---------------- Platform Printing Adapters ---------------- */
+
+  function dispatchRawbtUrl(rawbtUrl) {
+    // Synchronous user-gesture dispatch supporting Apps Script sandboxed iframes & Android Chrome
+    var launched = false;
+    try {
+      var a = document.createElement('a');
+      a.href = rawbtUrl;
+      a.target = '_top';
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      launched = true;
+    } catch (e) {
+      launched = false;
+    }
+    if (!launched) {
+      global.location.href = rawbtUrl;
+    }
+  }
+
+  function printViaAndroidApp(receiptData, receiptType, prefs) {
+    var bytes = buildEscPosJobBytes(receiptData, receiptType, prefs);
+    var b64 = uint8ArrayToBase64(bytes);
+    var rawbtUrl = 'rawbt:base64,' + b64;
+    var intentUrl =
+      'intent:base64,' +
+      b64 +
+      '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+
+    var targetUrl = prefs.androidBridgeApp === 'RAWBT_INTENT' ? intentUrl : rawbtUrl;
+    var openedAt = Date.now();
+    var appSwitchObserved = false;
+
+    function onVisibilityOrBlur() {
+      if (document.hidden || !document.hasFocus()) {
+        appSwitchObserved = true;
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityOrBlur);
+    global.addEventListener('blur', onVisibilityOrBlur);
+
+    dispatchRawbtUrl(targetUrl);
+
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        document.removeEventListener('visibilitychange', onVisibilityOrBlur);
+        global.removeEventListener('blur', onVisibilityOrBlur);
+        resolve({
+          outcome: 'PRINT_REQUESTED',
+          verifiedPrinted: false,
+          adapter: METHODS.ANDROID_APP,
+          appSwitchObserved: appSwitchObserved,
+          needsSetupHint: !appSwitchObserved,
+          rawbtUrl: rawbtUrl,
+          intentUrl: intentUrl,
+          message: appSwitchObserved
+            ? 'Receipt sent to Android Print App (RawBT). Confirm paper output before closing.'
+            : 'External print app did not open automatically. Tap "Open RawBT App" below, install RawBT Print Service, or switch to System Print.'
+        });
+      }, 900);
+    });
+  }
+
+  function printViaSystemDialog(receiptData, receiptType, prefs) {
+    var sections = resolveEffectiveSections(receiptType, prefs);
+    if (!sections.customer && !sections.kitchen) {
+      return Promise.reject(new Error('Both Customer Receipt and Kitchen Receipt are turned off in Printer Settings.'));
+    }
+
+    var paperWidth = prefs.paperWidth || '58mm';
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.style.setProperty('--receipt-width', paperWidth);
+    }
+
+    var printRoot = document.getElementById('tbkPrintRoot');
+    var blocks = [];
+    for (var copy = 0; copy < prefs.copies; copy++) {
+      if (sections.customer) {
+        blocks.push(buildCustomerReceiptHtml(receiptData, paperWidth));
+      }
+      if (sections.kitchen) {
+        blocks.push(buildKotReceiptHtml(receiptData, paperWidth));
+      }
+    }
+
+    printRoot.innerHTML = blocks.join('<div class="tbk-print-separator"></div>');
+    global.print();
+
+    return Promise.resolve({
+      outcome: 'DIALOG_OPENED',
+      verifiedPrinted: false,
+      adapter: METHODS.SYSTEM_PRINT,
+      message: 'Print dialog opened (' + paperWidth + '). Select your thermal printer and confirm once printed.'
+    });
+  }
+
+  function findWritableBleCharacteristic(server) {
+    var idx = 0;
+    function tryNext() {
+      if (idx >= BLE_PRINTER_PROFILES.length) {
+        return Promise.reject(new Error('No compatible BLE thermal printer GATT characteristic found on this device.'));
+      }
+      var prof = BLE_PRINTER_PROFILES[idx++];
+      return server
+        .getPrimaryService(prof.service)
+        .then(function (svc) {
+          return svc.getCharacteristic(prof.characteristic);
+        })
+        .catch(function () {
+          return tryNext();
+        });
+    }
+    return tryNext();
+  }
+
+  function ensureBleConnection() {
+    if (typeof navigator === 'undefined' || !navigator.bluetooth) {
+      return Promise.reject(
+        new Error(
+          'Web Bluetooth BLE is not supported here. If your printer is paired as Bluetooth Classic SPP, switch Printer Settings to Android Print App (RawBT).'
+        )
+      );
+    }
+
+    if (bleSession.device && bleSession.device.gatt && bleSession.device.gatt.connected && bleSession.characteristic) {
+      return Promise.resolve(bleSession.characteristic);
+    }
+
+    var connectPromise = bleSession.device && bleSession.device.gatt
+      ? bleSession.device.gatt.connect()
+      : navigator.bluetooth
+          .requestDevice({
+            acceptAllDevices: true,
+            optionalServices: BLE_PRINTER_PROFILES.map(function (p) { return p.service; })
+          })
+          .then(function (device) {
+            bleSession.device = device;
+            device.addEventListener('gattserverdisconnected', function () {
+              bleSession.characteristic = null;
+            });
+            return device.gatt.connect();
+          });
+
+    return connectPromise
+      .then(function (server) {
+        return findWritableBleCharacteristic(server);
+      })
+      .then(function (characteristic) {
+        bleSession.characteristic = characteristic;
+        return characteristic;
+      });
+  }
+
+  function writeBleChunks(characteristic, bytes) {
+    var chunkSize = 20;
+    var offset = 0;
+    function nextChunk() {
+      if (offset >= bytes.length) return Promise.resolve();
+      var slice = bytes.slice(offset, offset + chunkSize);
+      offset += chunkSize;
+      var writeFn = typeof characteristic.writeValueWithoutResponse === 'function'
+        ? characteristic.writeValueWithoutResponse(slice)
+        : characteristic.writeValue(slice);
+      return Promise.resolve(writeFn).then(nextChunk);
+    }
+    return nextChunk();
+  }
+
+  function printViaWebBluetoothBle(receiptData, receiptType, prefs) {
+    var bytes;
+    try {
+      bytes = buildEscPosJobBytes(receiptData, receiptType, prefs);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    return ensureBleConnection()
+      .then(function (characteristic) {
+        return writeBleChunks(characteristic, bytes);
+      })
+      .then(function () {
+        return {
+          outcome: 'STAFF_CONFIRMED',
+          verifiedPrinted: true,
+          adapter: METHODS.WEB_BLUETOOTH_BLE,
+          message: 'Receipt sent over BLE to ' + (bleSession.device ? bleSession.device.name : 'BLE printer') + '.'
+        };
+      });
+  }
+
+  function printReceipt(receiptData, receiptType, prefsOverride) {
+    var prefs = normalizePreferences(prefsOverride || getPreferences());
+    var rType = receiptType || 'BOTH';
+
+    if (prefs.method === METHODS.ANDROID_APP) {
+      return printViaAndroidApp(receiptData, rType, prefs);
+    }
+    if (prefs.method === METHODS.WEB_BLUETOOTH_BLE) {
+      return printViaWebBluetoothBle(receiptData, rType, prefs);
+    }
+    if (prefs.method === METHODS.SYSTEM_PRINT) {
+      return printViaSystemDialog(receiptData, rType, prefs);
+    }
+    return Promise.reject(new Error('Unsupported printing method: ' + prefs.method));
+  }
+
+  function buildTestReceiptData(restaurantSettings) {
+    var r = restaurantSettings || {};
+    var now = new Date();
+    var dd = ('0' + now.getDate()).slice(-2);
+    var mm = ('0' + (now.getMonth() + 1)).slice(-2);
+    var yyyy = now.getFullYear();
+    return {
+      isReprint: false,
+      isTestPrint: true,
+      order: {
+        orderId: 'TEST-PRINT-0001',
+        shortOrderRef: 'TEST-001',
+        billNumber: '000',
+        sessionId: 'TEST',
+        businessDate: yyyy + '-' + mm + '-' + dd,
+        displayDate: dd + '/' + mm + '/' + yyyy,
+        displayTime: now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+        customerName: 'Test Print',
+        staffName: 'Admin',
+        paymentMethod: 'CASH',
+        paymentStatus: 'PAID',
+        grandTotal: 250,
+        overallInstructions: 'Test kitchen ticket spacing',
+        items: [
+          { itemNumber: '21', foodName: 'Classic Chicken Burger', quantity: 2, unitPrice: 80, lineTotal: 160, cookingInstructions: 'Less spicy' },
+          { itemNumber: '31', foodName: 'Classic Chicken Shawarma', quantity: 1, unitPrice: 90, lineTotal: 90, cookingInstructions: 'No mayonnaise' }
+        ]
+      },
+      restaurant: {
+        name: r.restaurantName || 'THE BUDDIES KITCHEN',
+        address: r.restaurantAddress || '',
+        contactNumber: r.contactNumber || '',
+        paperWidth: getPreferences().paperWidth,
+        footer: r.receiptFooter || 'THANK YOU! VISIT AGAIN'
+      }
+    };
+  }
+
+  global.TBKPrinterService = {
+    METHODS: METHODS,
+    STORAGE_KEY: STORAGE_KEY,
+    isAndroidDevice: isAndroidDevice,
+    isStandalonePwa: isStandalonePwa,
+    getPreferences: getPreferences,
+    savePreferences: savePreferences,
+    getConfigurationStatus: getConfigurationStatus,
+    getColumnWidth: getColumnWidth,
+    formatCustomerReceiptText: formatCustomerReceiptText,
+    formatKitchenReceiptText: formatKitchenReceiptText,
+    buildCustomerReceiptHtml: buildCustomerReceiptHtml,
+    buildKotReceiptHtml: buildKotReceiptHtml,
+    buildEscPosJobBytes: buildEscPosJobBytes,
+    uint8ArrayToBase64: uint8ArrayToBase64,
+    buildTestReceiptData: buildTestReceiptData,
+    printReceipt: printReceipt
+  };
+})(window);
+</script>

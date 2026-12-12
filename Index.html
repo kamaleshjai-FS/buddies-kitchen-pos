@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>The Buddies Kitchen — Smart POS</title>
+    <link id="tbkFavicon" rel="icon" type="image/jpeg" href="" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -16,24 +17,21 @@
       crossorigin="anonymous"
     />
     <?!= include('Styles'); ?>
+    <?!= include('Logo'); ?>
   </head>
   <body>
     <!-- Login & First-Time Setup Screen -->
     <div id="tbkLoginView" class="min-vh-100 d-flex align-items-center justify-content-center p-3">
       <div class="tbk-panel p-4" style="width: 100%; max-width: 410px;">
-        <div class="d-flex align-items-center gap-3 mb-3">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" role="img" aria-label="The Buddies Kitchen Logo">
-            <rect width="64" height="64" rx="16" fill="#242321" />
-            <rect x="4" y="4" width="56" height="56" rx="13" stroke="#B8784C" stroke-width="2" />
-            <path d="M18 22H34C38.4183 22 42 25.5817 42 30C42 32.5 40.8 34.7 38.9 36.1C41.4 37.3 43 39.8 43 42.7C43 46.7 39.8 50 35.8 50H18V22Z" stroke="#F3EADF" stroke-width="3.2" stroke-linejoin="round" />
-            <path d="M25 29H33C34.6569 29 36 30.3431 36 32C36 33.6569 34.6569 35 33 35H25V29Z" fill="#B8784C" />
-            <path d="M25 39H34.5C36.433 39 38 40.567 38 42.5C38 44.433 36.433 46 34.5 46H25V39Z" fill="#B8784C" />
-            <circle cx="48" cy="18" r="4.5" fill="#B8784C" />
-          </svg>
-          <div>
-            <div class="fw-bold fs-5 lh-1" style="color: #242321;">THE BUDDIES KITCHEN</div>
-            <div class="small fw-semibold" style="color: #B8784C; letter-spacing: 0.12em;">SMART POS V1.0</div>
-          </div>
+        <div class="text-center mb-3">
+          <img
+            data-tbk-logo
+            class="tbk-login-logo-img"
+            width="196"
+            height="127"
+            alt="The Buddies Kitchen Logo"
+          />
+          <div class="small fw-semibold mt-1" style="color: #B8784C; letter-spacing: 0.14em;">SMART POS V1.0</div>
         </div>
 
         <div id="loginErrorBox" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
@@ -104,14 +102,15 @@
           <div class="d-flex align-items-center justify-content-between gap-2">
             <!-- Brand & Live Info -->
             <div class="d-flex align-items-center gap-2 min-w-0">
-              <svg class="flex-shrink-0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" fill="none" role="img" aria-label="The Buddies Kitchen Logo">
-                <rect width="64" height="64" rx="16" fill="#242321" />
-                <rect x="4" y="4" width="56" height="56" rx="13" stroke="#B8784C" stroke-width="2" />
-                <path d="M18 22H34C38.4183 22 42 25.5817 42 30C42 32.5 40.8 34.7 38.9 36.1C41.4 37.3 43 39.8 43 42.7C43 46.7 39.8 50 35.8 50H18V22Z" stroke="#F3EADF" stroke-width="3.2" stroke-linejoin="round" />
-                <path d="M25 29H33C34.6569 29 36 30.3431 36 32C36 33.6569 34.6569 35 33 35H25V29Z" fill="#B8784C" />
-                <path d="M25 39H34.5C36.433 39 38 40.567 38 42.5C38 44.433 36.433 46 34.5 46H25V39Z" fill="#B8784C" />
-                <circle cx="48" cy="18" r="4.5" fill="#B8784C" />
-              </svg>
+              <span class="tbk-header-logo-badge">
+                <img
+                  data-tbk-logo
+                  class="tbk-header-logo-img"
+                  width="49"
+                  height="32"
+                  alt="The Buddies Kitchen Logo"
+                />
+              </span>
               <div class="min-w-0">
                 <div class="tbk-brand-title text-truncate" id="headerRestaurantName">THE BUDDIES KITCHEN</div>
                 <div class="d-flex align-items-center gap-2">
@@ -157,6 +156,17 @@
           </div>
         </div>
       </header>
+      <script>
+        (function () {
+          if (!window.TBK_LOGO_SRC) return;
+          var fav = document.getElementById('tbkFavicon');
+          if (fav) fav.href = window.TBK_LOGO_SRC;
+          var imgs = document.querySelectorAll('img[data-tbk-logo]');
+          for (var i = 0; i < imgs.length; i++) {
+            imgs[i].src = window.TBK_LOGO_SRC;
+          }
+        })();
+      </script>
 
       <!-- Global Offline & Sync Alert -->
       <div id="globalOfflineBanner" class="bg-danger text-white text-center py-1 px-2 small fw-semibold d-none">
@@ -275,6 +285,7 @@
       src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
       crossorigin="anonymous"
     ></script>
+    <?!= include('PrinterService'); ?>
     <?!= include('Scripts'); ?>
   </body>
 </html>

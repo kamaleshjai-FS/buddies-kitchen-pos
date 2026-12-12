@@ -383,19 +383,62 @@ describe('The Buddies Kitchen POS — Browser E2E & Responsive UI Suite', () => 
       return Array.from(document.querySelectorAll('#receiptPreviewStage .tbk-thermal-ticket')).map(el => el.textContent);
     `);
     assert.equal(tickets.length, 2);
-    // Customer bill checks
+    // Customer bill checks (Section 5 thermal layout)
     assert.ok(tickets[0].includes('CUSTOMER BILL'));
-    assert.ok(tickets[0].includes('Bill No: 001'));
-    assert.ok(tickets[0].includes('Rs.477'));
+    assert.ok(tickets[0].includes('Order No: 001'));
+    assert.ok(tickets[0].includes('477.00'));
     assert.ok(tickets[0].includes('UPI'));
-    // KOT checks: must have QTY and NOTE, and NO prices/totals/payment!
-    assert.ok(tickets[1].includes('KITCHEN ORDER TICKET'));
+    // KOT checks (Section 6 thermal layout): ITEM NO, ITEM, QTY, COOKING INSTRUCTIONS, and NO prices/totals/payment!
+    assert.ok(tickets[1].includes('KITCHEN ORDER'));
     assert.ok(tickets[1].includes('ORDER NO: 001'));
-    assert.ok(tickets[1].includes('QTY: 2'));
-    assert.ok(tickets[1].includes('NOTE: Extra spicy'));
+    assert.ok(tickets[1].includes('23'));
+    assert.ok(tickets[1].includes('COOKING INSTRUCTIONS:'));
+    assert.ok(tickets[1].includes('Extra spicy'));
+    assert.ok(tickets[1].includes('No mayonnaise'));
     assert.equal(tickets[1].includes('Rs.'), false);
     assert.equal(tickets[1].includes('TOTAL'), false);
     assert.equal(tickets[1].includes('UPI'), false);
+
+    // Verify TBKPrinterService 58mm & 80mm text/ESC-POS generation, long-name wrapping, and zero auto-cutter bytes
+    const escPosAudit = await cdp.evaluate(`
+      const longOrder = {
+        isReprint: false,
+        order: {
+          orderId: 'ORD-LONG-1',
+          billNumber: '009',
+          displayDate: '12-12-2026',
+          displayTime: '05:15 PM',
+          paymentMethod: 'CASH',
+          paymentStatus: 'PAID',
+          grandTotal: 348,
+          items: [
+            { itemNumber: '23', foodName: 'Super Extra Crispy Loaded Double Chicken Peri Peri Burger', quantity: 2, lineTotal: 348, cookingInstructions: 'Less spicy' }
+          ]
+        },
+        restaurant: { name: 'THE BUDDIES KITCHEN', footer: 'THANK YOU! VISIT AGAIN' }
+      };
+      const txt58 = window.TBKPrinterService.formatCustomerReceiptText(longOrder, '58mm');
+      const txt80 = window.TBKPrinterService.formatCustomerReceiptText(longOrder, '80mm');
+      const kot58 = window.TBKPrinterService.formatKitchenReceiptText(longOrder, '58mm');
+      const bytes = window.TBKPrinterService.buildEscPosJobBytes(longOrder, 'BOTH', {
+        method: 'ANDROID_APP', paperWidth: '58mm', copies: 1, customerEnabled: true, kitchenEnabled: true
+      });
+      let hasCutterCmd = false;
+      for (let i = 0; i < bytes.length - 1; i++) {
+        if (bytes[i] === 0x1d && bytes[i + 1] === 0x56) hasCutterCmd = true;
+      }
+      const maxLine58 = Math.max(...txt58.split('\\n').map(l => l.length));
+      const maxLine80 = Math.max(...txt80.split('\\n').map(l => l.length));
+      const decodedStr = Array.from(bytes).map(b => (b >= 32 && b <= 126) || b === 10 ? String.fromCharCode(b) : '').join('');
+      return { maxLine58, maxLine80, hasCutterCmd, kotHasPrice: kot58.includes('348'), decodedStr };
+    `);
+    assert.ok(escPosAudit.maxLine58 <= 32, '58mm lines must fit 32 chars, got ' + escPosAudit.maxLine58);
+    assert.ok(escPosAudit.maxLine80 <= 48, '80mm lines must fit 48 chars, got ' + escPosAudit.maxLine80);
+    assert.equal(escPosAudit.hasCutterCmd, false, 'Must not emit automatic cutter commands');
+    assert.equal(escPosAudit.kotHasPrice, false, 'KOT plain text must not contain prices');
+    assert.ok(escPosAudit.decodedStr.includes('TEAR HERE'), 'Combined job should include manual tear feed');
+    assert.ok(escPosAudit.decodedStr.includes('Order No: 009'));
+    assert.ok(escPosAudit.decodedStr.includes('ORDER NO: 009'));
 
     // Verify receipt modal button alignment & visibility on 360x640 mobile viewport
     await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -476,6 +519,51 @@ describe('The Buddies Kitchen POS — Browser E2E & Responsive UI Suite', () => 
         }
       }, 50);
     })`);
+
+    // Test Printer Settings persistence in LocalStorage, accurate config status (not falsely Connected), and Test Print
+    await cdp.evaluate(`
+      document.getElementById('printerMethodSelect').value = 'ANDROID_APP';
+      document.getElementById('printerMethodSelect').dispatchEvent(new Event('change'));
+      document.getElementById('printerPaperWidthSelect').value = '80mm';
+      document.getElementById('printerCopiesInput').value = '2';
+      document.getElementById('devicePrinterForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    `);
+    const printerSavedCheck = await cdp.evaluate(`
+      const prefs = window.TBKPrinterService.getPreferences();
+      const status = window.TBKPrinterService.getConfigurationStatus(prefs);
+      return {
+        prefs,
+        badge: document.getElementById('printerConfigStatusBadge').textContent,
+        verifiedConnected: status.verifiedConnected
+      };
+    `);
+    assert.equal(printerSavedCheck.prefs.method, 'ANDROID_APP');
+    assert.equal(printerSavedCheck.prefs.paperWidth, '80mm');
+    assert.equal(printerSavedCheck.prefs.copies, 2);
+    assert.equal(printerSavedCheck.verifiedConnected, false, 'External app must show configured status, not false connected');
+    assert.ok(printerSavedCheck.badge.includes('Configured'));
+
+    // Test Printer Error Handling when BLE is selected without BLE hardware/support
+    await cdp.evaluate(`
+      document.getElementById('printerMethodSelect').value = 'WEB_BLUETOOTH_BLE';
+      document.getElementById('printerTestBtn').click();
+    `);
+    await cdp.evaluate(`return new Promise((resolve) => {
+      const iv = setInterval(() => {
+        const fb = document.getElementById('printerTestFeedback');
+        if (fb && !fb.classList.contains('d-none')) { clearInterval(iv); resolve(true); }
+      }, 50);
+    })`);
+    const bleErrText = await cdp.evaluate(`return document.getElementById('printerTestFeedback').textContent`);
+    assert.ok(bleErrText.includes('Test print could not be completed') || bleErrText.includes('BLE'));
+
+    // Restore System Print 58mm for clean viewport & print assertions
+    await cdp.evaluate(`
+      document.getElementById('printerMethodSelect').value = 'SYSTEM_PRINT';
+      document.getElementById('printerPaperWidthSelect').value = '58mm';
+      document.getElementById('printerCopiesInput').value = '1';
+      document.getElementById('devicePrinterForm').dispatchEvent(new Event('submit', { cancelable: true }));
+    `);
 
     // Test Reset Bill Number modal & confirmation in UI
     await cdp.evaluate(`document.getElementById('resetBillNumberBtn').click();`);
