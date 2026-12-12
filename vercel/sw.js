@@ -1,12 +1,12 @@
 /**
  * The Buddies Kitchen — Smart POS Service Worker
- * Versioned build: tbk-pos-shell-798b8d61
+ * Versioned build: tbk-pos-shell-8cb61671
  *
  * Caching rules:
  * - Static app shell, icons, manifest & UI libraries are cached for offline boot.
  * - Dynamic POS data (menu prices, orders, bill numbers, auth, sales) is STRICTLY network-only.
  */
-var CACHE_VERSION = 'tbk-pos-shell-798b8d61';
+var CACHE_VERSION = 'tbk-pos-shell-8cb61671';
 var PRECACHE_URLS = [
   '/',
   '/index.html',

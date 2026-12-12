@@ -383,20 +383,23 @@ describe('The Buddies Kitchen POS — Browser E2E & Responsive UI Suite', () => 
       return Array.from(document.querySelectorAll('#receiptPreviewStage .tbk-thermal-ticket')).map(el => el.textContent);
     `);
     assert.equal(tickets.length, 2);
-    // Customer bill checks (Section 5 thermal layout)
+    // Customer bill checks (Redesigned thermal layout)
     assert.ok(tickets[0].includes('CUSTOMER BILL'));
-    assert.ok(tickets[0].includes('Order No: 001'));
+    assert.ok(tickets[0].includes('ORDER NO.'));
+    assert.ok(tickets[0].includes('001'));
     assert.ok(tickets[0].includes('477.00'));
     assert.ok(tickets[0].includes('UPI'));
-    // KOT checks (Section 6 thermal layout): ITEM NO, ITEM, QTY, COOKING INSTRUCTIONS, and NO prices/totals/payment!
+    // KOT checks (Redesigned thermal layout): ITEM #, uppercase food name, QTY, NOTE:, TOTAL QTY, KITCHEN COPY, NO prices/payment!
     assert.ok(tickets[1].includes('KITCHEN ORDER'));
-    assert.ok(tickets[1].includes('ORDER NO: 001'));
-    assert.ok(tickets[1].includes('23'));
-    assert.ok(tickets[1].includes('COOKING INSTRUCTIONS:'));
-    assert.ok(tickets[1].includes('Extra spicy'));
-    assert.ok(tickets[1].includes('No mayonnaise'));
+    assert.ok(tickets[1].includes('ORDER NO.'));
+    assert.ok(tickets[1].includes('001'));
+    assert.ok(tickets[1].includes('ITEM #23'));
+    assert.ok(tickets[1].includes('NOTE: EXTRA SPICY'));
+    assert.ok(tickets[1].includes('NOTE: NO MAYONNAISE'));
+    assert.ok(tickets[1].includes('TOTAL QTY'));
+    assert.ok(tickets[1].includes('KITCHEN COPY'));
     assert.equal(tickets[1].includes('Rs.'), false);
-    assert.equal(tickets[1].includes('TOTAL'), false);
+    assert.equal(tickets[1].includes('TOTAL:'), false);
     assert.equal(tickets[1].includes('UPI'), false);
 
     // Verify TBKPrinterService 58mm & 80mm text/ESC-POS generation, long-name wrapping, and zero auto-cutter bytes
@@ -429,16 +432,19 @@ describe('The Buddies Kitchen POS — Browser E2E & Responsive UI Suite', () => 
       }
       const maxLine58 = Math.max(...txt58.split('\\n').map(l => l.length));
       const maxLine80 = Math.max(...txt80.split('\\n').map(l => l.length));
+      const maxKot58 = Math.max(...kot58.split('\\n').map(l => l.length));
       const decodedStr = Array.from(bytes).map(b => (b >= 32 && b <= 126) || b === 10 ? String.fromCharCode(b) : '').join('');
-      return { maxLine58, maxLine80, hasCutterCmd, kotHasPrice: kot58.includes('348'), decodedStr };
+      return { maxLine58, maxLine80, maxKot58, hasCutterCmd, kotHasPrice: kot58.includes('348'), decodedStr };
     `);
     assert.ok(escPosAudit.maxLine58 <= 32, '58mm lines must fit 32 chars, got ' + escPosAudit.maxLine58);
+    assert.ok(escPosAudit.maxKot58 <= 32, '58mm KOT lines must fit 32 chars, got ' + escPosAudit.maxKot58);
     assert.ok(escPosAudit.maxLine80 <= 48, '80mm lines must fit 48 chars, got ' + escPosAudit.maxLine80);
     assert.equal(escPosAudit.hasCutterCmd, false, 'Must not emit automatic cutter commands');
     assert.equal(escPosAudit.kotHasPrice, false, 'KOT plain text must not contain prices');
     assert.ok(escPosAudit.decodedStr.includes('TEAR HERE'), 'Combined job should include manual tear feed');
-    assert.ok(escPosAudit.decodedStr.includes('Order No: 009'));
-    assert.ok(escPosAudit.decodedStr.includes('ORDER NO: 009'));
+    assert.ok(escPosAudit.decodedStr.includes('ORDER NO.'));
+    assert.ok(escPosAudit.decodedStr.includes('009'));
+    assert.ok(escPosAudit.decodedStr.includes('ITEM #23'));
 
     // Verify receipt modal button alignment & visibility on 360x640 mobile viewport
     await cdp.send('Emulation.setDeviceMetricsOverride', {

@@ -719,10 +719,10 @@
     max-width: 100%;
     background-color: #FFFFFF;
     color: #000000;
-    padding: 3.5mm 3mm;
+    padding: 3mm 2.5mm;
     font-family: 'Courier New', Courier, ui-monospace, monospace;
-    font-size: 11.5px;
-    line-height: 1.3;
+    font-size: 11px;
+    line-height: 1.28;
     border: 1px solid #CFC8BC;
     box-shadow: 0 2px 6px rgba(0,0,0,0.08);
   }
@@ -733,6 +733,26 @@
     width: 80mm;
   }
 
+  .tbk-receipt-brand {
+    font-size: 14px;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+  }
+  .tbk-receipt-subtitle {
+    font-size: 11.5px;
+    margin-top: 2px;
+    letter-spacing: 0.04em;
+  }
+  .tbk-receipt-order-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  .tbk-receipt-meta {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
   .tbk-receipt-table {
     width: 100%;
     border-collapse: collapse;
@@ -741,7 +761,7 @@
   }
   .tbk-receipt-table th,
   .tbk-receipt-table td {
-    padding: 2px 1px;
+    padding: 2.5px 1px;
     vertical-align: top;
     word-break: break-word;
     overflow-wrap: anywhere;
@@ -749,27 +769,41 @@
   .tbk-receipt-table thead th {
     border-bottom: 1px dashed #000000;
     font-weight: 700;
+    padding-bottom: 3px;
   }
+  .tbk-col-cust-item { width: 58%; text-align: left; padding-right: 4px !important; }
+  .tbk-col-cust-qty  { width: 14%; text-align: right; font-weight: 700; padding-right: 4px !important; }
+  .tbk-col-cust-amt  { width: 28%; text-align: right; font-variant-numeric: tabular-nums; }
   .tbk-col-no { width: 22%; text-align: left; }
   .tbk-col-item { width: 54%; text-align: left; }
   .tbk-col-qty { width: 16%; text-align: right; }
   .tbk-col-amt { width: 28%; text-align: right; }
-  .tbk-kot-qty-cell {
-    font-size: 13px;
-    font-weight: 700;
-  }
 
   .tbk-receipt-center { text-align: center; }
   .tbk-receipt-bold { font-weight: 700; }
   .tbk-receipt-divider {
     border-top: 1px dashed #000000;
-    margin: 5px 0;
+    margin: 4px 0;
+  }
+  .tbk-receipt-double-divider {
+    border-top: 3px double #000000;
+    margin: 4px 0;
   }
   .tbk-receipt-billno {
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    margin: 3px 0;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.1;
+    margin: 1px 0 2px;
+  }
+  .tbk-kot-billno {
+    font-size: 25px;
+  }
+  .tbk-receipt-total-row {
+    font-size: 15.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    padding: 1px 0;
   }
   .tbk-receipt-reprint-tag {
     border: 1px solid #000000;
@@ -782,17 +816,43 @@
   .tbk-receipt-row {
     display: flex;
     justify-content: space-between;
+    align-items: baseline;
     gap: 6px;
   }
-  .tbk-kot-qty {
-    font-size: 15px;
+  .tbk-kot-item-block {
+    padding: 4px 0;
+    border-bottom: 1px dashed #000000;
+  }
+  .tbk-kot-item-no {
+    font-size: 10.5px;
     font-weight: 700;
-    margin-top: 2px;
+    letter-spacing: 0.03em;
+  }
+  .tbk-kot-item-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 1px;
+  }
+  .tbk-kot-food-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .tbk-kot-qty-big {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.05;
+    flex-shrink: 0;
   }
   .tbk-kot-note {
     font-weight: 700;
-    font-size: 12px;
+    font-size: 11.5px;
     margin-top: 2px;
+    line-height: 1.2;
   }
 
   /* Dedicated @media print rules for 58mm / 80mm thermal printers */
@@ -2370,23 +2430,103 @@
     return left + new Array(spaces + 1).join(' ') + right;
   }
 
-  function buildDivider(width) {
-    return new Array(width + 1).join('-');
+  function buildDivider(width, ch) {
+    return new Array(width + 1).join(ch || '-');
+  }
+
+  function spaces(count) {
+    return count > 0 ? new Array(count + 1).join(' ') : '';
+  }
+
+  function splitInstructionParts(rawText) {
+    var s = String(rawText === null || rawText === undefined ? '' : rawText).trim();
+    if (!s) return [];
+    var parts = s.split(/[\r\n,;]+/);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var clean = sanitizeAscii(parts[i]);
+      if (clean) out.push(clean);
+    }
+    return out;
+  }
+
+  /**
+   * Dynamically computes fixed-width columns for Customer Bill (e.g. 20 + 1 + 3 + 2 + 6 = 32 on 58mm).
+   * Handles multi-digit quantities (> 9), large currency values (> 999.00), and two-line fallback.
+   */
+  function computeCustomerColumns(items, paperWidth) {
+    var width = getColumnWidth(paperWidth);
+    var list = Array.isArray(items) ? items : [];
+    var maxQtyLen = 3; // minimum for 'QTY'
+    var maxAmtLen = 6; // minimum for 'AMOUNT'
+
+    for (var i = 0; i < list.length; i++) {
+      var qLen = String(list[i].quantity || 0).length;
+      var aLen = formatDecimal(list[i].lineTotal).length;
+      if (qLen > maxQtyLen) maxQtyLen = qLen;
+      if (aLen > maxAmtLen) maxAmtLen = aLen;
+    }
+
+    var gapBeforeQty = 1;
+    var gapAfterQty = width - gapBeforeQty - maxQtyLen - maxAmtLen - 2 >= 12 ? 2 : 1;
+    var nameWidth = width - gapBeforeQty - maxQtyLen - gapAfterQty - maxAmtLen;
+
+    return {
+      width: width,
+      qtyWidth: maxQtyLen,
+      amtWidth: maxAmtLen,
+      gapBeforeQty: gapBeforeQty,
+      gapAfterQty: gapAfterQty,
+      nameWidth: nameWidth,
+      useTwoLineMode: nameWidth < 10
+    };
+  }
+
+  /**
+   * Computes non-truncating KOT food line + QTY layout accounting for 2x wide QTY characters.
+   */
+  function computeKotLineLayout(foodName, quantity, paperWidth) {
+    var width = getColumnWidth(paperWidth);
+    var upperName = sanitizeAscii(foodName || '').toUpperCase();
+    var qtyStr = String(quantity || 0);
+    var qtyCells2x = qtyStr.length * 2;
+    var minGap = 2;
+    var wrappedFull = wrapText(upperName, width);
+    var lastIdx = wrappedFull.length - 1;
+    var maxLastLineFor2xQty = Math.max(0, width - minGap - qtyCells2x);
+
+    if (wrappedFull.length > 0 && wrappedFull[lastIdx].length <= maxLastLineFor2xQty) {
+      return {
+        width: width,
+        qtyStr: qtyStr,
+        qtyCells2x: qtyCells2x,
+        prefixLines: wrappedFull.slice(0, lastIdx),
+        qtyLineText: wrappedFull[lastIdx],
+        separateQtyLine: false
+      };
+    }
+
+    return {
+      width: width,
+      qtyStr: qtyStr,
+      qtyCells2x: qtyCells2x,
+      prefixLines: wrappedFull,
+      qtyLineText: 'QTY',
+      separateQtyLine: true
+    };
   }
 
   /**
    * Formats Customer Receipt as fixed-width thermal plain text (32 cols for 58mm, 48 cols for 80mm).
    */
   function formatCustomerReceiptText(receiptData, paperWidth) {
-    var width = getColumnWidth(paperWidth);
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
-    var div = buildDivider(width);
+    var cols = computeCustomerColumns(o.items, paperWidth);
+    var width = cols.width;
+    var div = buildDivider(width, '-');
     var dateStr = formatDisplayDateSlash(o.displayDate, o.businessDate);
     var timeStr = sanitizeAscii(o.displayTime || '');
-    var qtyWidth = 4;
-    var amtWidth = 9;
-    var nameWidth = width - qtyWidth - amtWidth - 2; // 2 space separators
 
     var lines = [];
     lines.push(centerLine(r.name || 'THE BUDDIES KITCHEN', width));
@@ -2400,37 +2540,75 @@
     if (receiptData.isReprint) lines.push(centerLine('*** REPRINT / DUPLICATE ***', width));
     if (o.orderStatus === 'CANCELLED') lines.push(centerLine('*** CANCELLED BILL ***', width));
     if (receiptData.isTestPrint) lines.push(centerLine('*** TEST PRINT ***', width));
+
     lines.push(div);
-    lines.push('Order No: ' + sanitizeAscii(o.billNumber || '000'));
+    lines.push(centerLine('ORDER NO.', width));
+    lines.push(centerLine(sanitizeAscii(o.billNumber || '000'), width));
+    lines.push(div);
+
     lines.push('Date: ' + dateStr);
     if (timeStr) lines.push('Time: ' + timeStr);
     if (o.customerName) lines.push('Customer: ' + sanitizeAscii(o.customerName));
     if (o.staffName) lines.push('Staff: ' + sanitizeAscii(o.staffName));
     lines.push(div);
-    lines.push(padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth) + ' ' + padLeft('AMOUNT', amtWidth));
+
+    if (!cols.useTwoLineMode) {
+      lines.push(
+        padRight('ITEM', cols.nameWidth) +
+        spaces(cols.gapBeforeQty) +
+        padLeft('QTY', cols.qtyWidth) +
+        spaces(cols.gapAfterQty) +
+        padLeft('AMOUNT', cols.amtWidth)
+      );
+      lines.push(div);
+    } else {
+      lines.push(twoColLine('ITEM', 'QTY   AMOUNT', width));
+      lines.push(div);
+    }
 
     (o.items || []).forEach(function (it) {
-      var wrappedName = wrapText(it.foodName || '', nameWidth);
-      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
-      var amtStr = padLeft(formatDecimal(it.lineTotal), amtWidth);
-      lines.push(padRight(wrappedName[0], nameWidth) + ' ' + qtyStr + ' ' + amtStr);
-      for (var w = 1; w < wrappedName.length; w++) {
-        lines.push(wrappedName[w]);
+      var qtyStr = padLeft(String(it.quantity || 0), cols.qtyWidth);
+      var amtStr = padLeft(formatDecimal(it.lineTotal), cols.amtWidth);
+      if (cols.useTwoLineMode) {
+        wrapText(it.foodName || '', width).forEach(function (ln) {
+          lines.push(ln);
+        });
+        lines.push(twoColLine('', qtyStr + spaces(cols.gapAfterQty) + amtStr, width));
+      } else {
+        var wrappedName = wrapText(it.foodName || '', cols.nameWidth);
+        lines.push(
+          padRight(wrappedName[0], cols.nameWidth) +
+          spaces(cols.gapBeforeQty) +
+          qtyStr +
+          spaces(cols.gapAfterQty) +
+          amtStr
+        );
+        for (var w = 1; w < wrappedName.length; w++) {
+          lines.push(wrappedName[w]);
+        }
       }
     });
 
     lines.push(div);
     lines.push(twoColLine('TOTAL:', 'Rs.' + formatDecimal(o.grandTotal), width));
-    lines.push('Payment: ' + sanitizeAscii(o.paymentMethod || '') + ' (' + sanitizeAscii(o.paymentStatus || '') + ')');
+    lines.push(div);
+    lines.push('Payment: ' + sanitizeAscii(o.paymentMethod || ''));
+    lines.push('Status : ' + sanitizeAscii(o.paymentStatus || ''));
     if (o.paymentMethod === 'CASH' && Number(o.amountReceived) > 0) {
       lines.push(twoColLine('Cash Recd:', 'Rs.' + formatDecimal(o.amountReceived), width));
       lines.push(twoColLine('Change:', 'Rs.' + formatDecimal(o.changeAmount), width));
     }
     lines.push(div);
-    var footerLines = wrapText(r.footer || 'THANK YOU! VISIT AGAIN', width);
-    footerLines.forEach(function (fl) {
-      lines.push(centerLine(fl, width));
-    });
+
+    var footer = sanitizeAscii(r.footer || '');
+    if (!footer || footer.toUpperCase() === 'THANK YOU! VISIT AGAIN.' || footer.toUpperCase() === 'THANK YOU! VISIT AGAIN') {
+      lines.push(centerLine('THANK YOU!', width));
+      lines.push(centerLine('Visit Again', width));
+    } else {
+      wrapText(footer, width).forEach(function (fl) {
+        lines.push(centerLine(fl, width));
+      });
+    }
     return lines.join('\n');
   }
 
@@ -2441,52 +2619,59 @@
     var width = getColumnWidth(paperWidth);
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
-    var div = buildDivider(width);
-    var itemNoWidth = 8;
-    var qtyWidth = 4;
-    var nameWidth = width - itemNoWidth - qtyWidth - 2;
+    var eqDiv = buildDivider(width, '=');
+    var dashDiv = buildDivider(width, '-');
+    var totalQty = 0;
 
     var lines = [];
     lines.push(centerLine(r.name || 'THE BUDDIES KITCHEN', width));
     lines.push(centerLine('KITCHEN ORDER', width));
     if (receiptData.isReprint) lines.push(centerLine('*** REPRINT / DUPLICATE ***', width));
     if (receiptData.isTestPrint) lines.push(centerLine('*** TEST PRINT ***', width));
-    lines.push(div);
-    lines.push(centerLine('ORDER NO: ' + sanitizeAscii(o.billNumber || '000'), width));
+    lines.push(eqDiv);
+    lines.push(centerLine('ORDER NO.', width));
+    lines.push(centerLine(sanitizeAscii(o.billNumber || '000'), width));
     if (o.displayTime) {
-      lines.push(centerLine('Time: ' + sanitizeAscii(o.displayTime), width));
+      lines.push(centerLine(sanitizeAscii(o.displayTime), width));
     }
-    lines.push(div);
-    lines.push(padRight('ITEM NO', itemNoWidth) + ' ' + padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth));
+    lines.push(eqDiv);
+    lines.push(twoColLine('FOOD ITEM', 'QTY', width));
+    lines.push(dashDiv);
 
-    var instructions = [];
     (o.items || []).forEach(function (it) {
-      var numStr = padRight(sanitizeAscii(it.itemNumber || ''), itemNoWidth);
-      var wrappedName = wrapText(it.foodName || '', nameWidth);
-      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
-      lines.push(numStr + ' ' + padRight(wrappedName[0], nameWidth) + ' ' + qtyStr);
-      for (var w = 1; w < wrappedName.length; w++) {
-        lines.push(new Array(itemNoWidth + 2).join(' ') + wrappedName[w]);
+      totalQty += parseInt(it.quantity, 10) || 0;
+      lines.push('ITEM #' + sanitizeAscii(it.itemNumber || ''));
+      var layout = computeKotLineLayout(it.foodName, it.quantity, paperWidth);
+      layout.prefixLines.forEach(function (ln) {
+        lines.push(ln);
+      });
+      var qtyDisplay = layout.separateQtyLine
+        ? twoColLine('QTY', layout.qtyStr, width)
+        : twoColLine(layout.qtyLineText, layout.qtyStr, width);
+      lines.push(qtyDisplay);
+
+      var noteParts = splitInstructionParts(it.cookingInstructions);
+      for (var n = 0; n < noteParts.length; n++) {
+        wrapText('NOTE: ' + noteParts[n].toUpperCase(), width).forEach(function (nl) {
+          lines.push(nl);
+        });
       }
-      if (it.cookingInstructions) {
-        instructions.push('#' + sanitizeAscii(it.itemNumber) + ': ' + sanitizeAscii(it.cookingInstructions));
-      }
+      lines.push(dashDiv);
     });
 
     if (o.overallInstructions) {
-      instructions.push('Order: ' + sanitizeAscii(o.overallInstructions));
+      var orderParts = splitInstructionParts(o.overallInstructions);
+      for (var k = 0; k < orderParts.length; k++) {
+        wrapText('ORDER NOTE: ' + orderParts[k].toUpperCase(), width).forEach(function (ol) {
+          lines.push(ol);
+        });
+      }
+      lines.push(dashDiv);
     }
 
-    lines.push(div);
-    if (instructions.length > 0) {
-      lines.push('COOKING INSTRUCTIONS:');
-      instructions.forEach(function (inst) {
-        wrapText(inst, width).forEach(function (ln) {
-          lines.push(ln);
-        });
-      });
-      lines.push(div);
-    }
+    lines.push(twoColLine('TOTAL QTY', String(totalQty), width));
+    lines.push(eqDiv);
+    lines.push(centerLine('KITCHEN COPY', width));
     return lines.join('\n');
   }
 
@@ -2495,18 +2680,19 @@
   function buildCustomerReceiptHtml(receiptData, paperWidth) {
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
+    var effectiveWidth = paperWidth || r.paperWidth || '58mm';
     var isReprint = Boolean(receiptData.isReprint);
     var dateStr = formatDisplayDateSlash(o.displayDate, o.businessDate);
     var timeStr = o.displayTime || '';
-    var widthClass = (paperWidth || r.paperWidth) === '80mm' ? 'tbk-ticket-80' : 'tbk-ticket-58';
+    var widthClass = effectiveWidth === '80mm' ? 'tbk-ticket-80' : 'tbk-ticket-58';
 
     var itemsRows = (o.items || [])
       .map(function (it) {
         return (
           '<tr>' +
-          '<td class="tbk-col-item">' + escapeHtml(it.foodName) + '</td>' +
-          '<td class="tbk-col-qty">' + escapeHtml(it.quantity) + '</td>' +
-          '<td class="tbk-col-amt">' + escapeHtml(formatDecimal(it.lineTotal)) + '</td>' +
+          '<td class="tbk-col-cust-item">' + escapeHtml(it.foodName) + '</td>' +
+          '<td class="tbk-col-cust-qty">' + escapeHtml(it.quantity) + '</td>' +
+          '<td class="tbk-col-cust-amt">' + escapeHtml(formatDecimal(it.lineTotal)) + '</td>' +
           '</tr>'
         );
       })
@@ -2519,37 +2705,49 @@
         '<div class="tbk-receipt-row"><span>Change:</span><span>Rs.' + escapeHtml(formatDecimal(o.changeAmount)) + '</span></div>';
     }
 
+    var footerRaw = sanitizeAscii(r.footer || '');
+    var footerHtml =
+      !footerRaw || footerRaw.toUpperCase() === 'THANK YOU! VISIT AGAIN.' || footerRaw.toUpperCase() === 'THANK YOU! VISIT AGAIN'
+        ? '<div class="tbk-receipt-center tbk-receipt-bold" style="font-size:11.5px;">THANK YOU!</div><div class="tbk-receipt-center" style="font-size:10.5px;">Visit Again</div>'
+        : '<div class="tbk-receipt-center tbk-receipt-bold" style="font-size:10.5px;">' + escapeHtml(footerRaw) + '</div>';
+
     return (
       '<div class="tbk-thermal-ticket ' + widthClass + '">' +
       '<div class="tbk-receipt-center">' +
-      '<div class="tbk-receipt-bold" style="font-size:13.5px;">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
+      '<div class="tbk-receipt-bold tbk-receipt-brand">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
       (r.address ? '<div style="font-size:10px;">' + escapeHtml(r.address) + '</div>' : '') +
       (r.contactNumber ? '<div style="font-size:10px;">Ph: ' + escapeHtml(r.contactNumber) + '</div>' : '') +
-      '<div class="tbk-receipt-bold" style="margin-top:2px;">CUSTOMER BILL</div>' +
+      '<div class="tbk-receipt-bold tbk-receipt-subtitle">CUSTOMER BILL</div>' +
       '</div>' +
       (isReprint ? '<div class="tbk-receipt-reprint-tag">*** REPRINT / DUPLICATE ***</div>' : '') +
       (o.orderStatus === 'CANCELLED' ? '<div class="tbk-receipt-reprint-tag">*** CANCELLED BILL ***</div>' : '') +
       (receiptData.isTestPrint ? '<div class="tbk-receipt-reprint-tag">*** TEST PRINT ***</div>' : '') +
       '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-billno">Order No: ' + escapeHtml(o.billNumber) + '</div>' +
-      '<div>Date: ' + escapeHtml(dateStr) + '</div>' +
-      (timeStr ? '<div>Time: ' + escapeHtml(timeStr) + '</div>' : '') +
-      (o.customerName ? '<div>Customer: ' + escapeHtml(o.customerName) + '</div>' : '') +
-      (o.staffName ? '<div>Staff: ' + escapeHtml(o.staffName) + '</div>' : '') +
+      '<div class="tbk-receipt-center">' +
+      '<div class="tbk-receipt-order-label">ORDER NO.</div>' +
+      '<div class="tbk-receipt-billno">' + escapeHtml(o.billNumber || '000') + '</div>' +
+      '</div>' +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<div class="tbk-receipt-meta">Date: ' + escapeHtml(dateStr) + '</div>' +
+      (timeStr ? '<div class="tbk-receipt-meta">Time: ' + escapeHtml(timeStr) + '</div>' : '') +
+      (o.customerName ? '<div class="tbk-receipt-meta">Customer: ' + escapeHtml(o.customerName) + '</div>' : '') +
+      (o.staffName ? '<div class="tbk-receipt-meta">Staff: ' + escapeHtml(o.staffName) + '</div>' : '') +
       '<div class="tbk-receipt-divider"></div>' +
       '<table class="tbk-receipt-table">' +
-      '<thead><tr><th class="tbk-col-item">ITEM</th><th class="tbk-col-qty">QTY</th><th class="tbk-col-amt">AMOUNT</th></tr></thead>' +
+      '<thead><tr><th class="tbk-col-cust-item">ITEM</th><th class="tbk-col-cust-qty">QTY</th><th class="tbk-col-cust-amt">AMOUNT</th></tr></thead>' +
       '<tbody>' + itemsRows + '</tbody>' +
       '</table>' +
       '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-row tbk-receipt-bold" style="font-size:14px;">' +
+      '<div class="tbk-receipt-row tbk-receipt-total-row">' +
       '<span>TOTAL:</span>' +
       '<span>Rs.' + escapeHtml(formatDecimal(o.grandTotal)) + '</span>' +
       '</div>' +
-      '<div class="tbk-receipt-row"><span>Payment:</span><span class="tbk-receipt-bold">' + escapeHtml(o.paymentMethod) + ' (' + escapeHtml(o.paymentStatus) + ')</span></div>' +
+      '<div class="tbk-receipt-divider"></div>' +
+      '<div class="tbk-receipt-meta">Payment: <span class="tbk-receipt-bold">' + escapeHtml(o.paymentMethod || '') + '</span></div>' +
+      '<div class="tbk-receipt-meta">Status : <span class="tbk-receipt-bold">' + escapeHtml(o.paymentStatus || '') + '</span></div>' +
       cashExtra +
       '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-center tbk-receipt-bold" style="font-size:10.5px;">' + escapeHtml(r.footer || 'THANK YOU! VISIT AGAIN') + '</div>' +
+      footerHtml +
       '</div>'
     );
   }
@@ -2557,37 +2755,42 @@
   function buildKotReceiptHtml(receiptData, paperWidth) {
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
+    var effectiveWidth = paperWidth || r.paperWidth || '58mm';
     var isReprint = Boolean(receiptData.isReprint);
-    var widthClass = (paperWidth || r.paperWidth) === '80mm' ? 'tbk-ticket-80' : 'tbk-ticket-58';
-    var instructions = [];
+    var widthClass = effectiveWidth === '80mm' ? 'tbk-ticket-80' : 'tbk-ticket-58';
+    var totalQty = 0;
 
-    var itemsRows = (o.items || [])
+    var itemBlocks = (o.items || [])
       .map(function (it) {
-        if (it.cookingInstructions) {
-          instructions.push('#' + it.itemNumber + ': ' + it.cookingInstructions);
-        }
+        totalQty += parseInt(it.quantity, 10) || 0;
+        var notes = splitInstructionParts(it.cookingInstructions);
+        var notesHtml = notes
+          .map(function (note) {
+            return '<div class="tbk-kot-note">NOTE: ' + escapeHtml(note.toUpperCase()) + '</div>';
+          })
+          .join('');
+
         return (
-          '<tr>' +
-          '<td class="tbk-col-no tbk-receipt-bold">' + escapeHtml(it.itemNumber) + '</td>' +
-          '<td class="tbk-col-item tbk-receipt-bold">' + escapeHtml(it.foodName) + '</td>' +
-          '<td class="tbk-col-qty tbk-kot-qty-cell">' + escapeHtml(it.quantity) + '</td>' +
-          '</tr>'
+          '<div class="tbk-kot-item-block">' +
+          '<div class="tbk-kot-item-no">ITEM #' + escapeHtml(it.itemNumber || '') + '</div>' +
+          '<div class="tbk-kot-item-main">' +
+          '<span class="tbk-kot-food-name">' + escapeHtml(sanitizeAscii(it.foodName || '').toUpperCase()) + '</span>' +
+          '<span class="tbk-kot-qty-big">' + escapeHtml(it.quantity || 0) + '</span>' +
+          '</div>' +
+          notesHtml +
+          '</div>'
         );
       })
       .join('');
 
+    var overallHtml = '';
     if (o.overallInstructions) {
-      instructions.push('Order: ' + o.overallInstructions);
-    }
-
-    var instrHtml = '';
-    if (instructions.length > 0) {
-      instrHtml =
+      var orderNotes = splitInstructionParts(o.overallInstructions);
+      overallHtml =
         '<div class="tbk-receipt-divider"></div>' +
-        '<div class="tbk-receipt-bold" style="font-size:11.5px;">COOKING INSTRUCTIONS:</div>' +
-        instructions
-          .map(function (line) {
-            return '<div class="tbk-kot-note">' + escapeHtml(line) + '</div>';
+        orderNotes
+          .map(function (ln) {
+            return '<div class="tbk-kot-note">ORDER NOTE: ' + escapeHtml(ln.toUpperCase()) + '</div>';
           })
           .join('');
     }
@@ -2595,21 +2798,29 @@
     return (
       '<div class="tbk-thermal-ticket ' + widthClass + '">' +
       '<div class="tbk-receipt-center">' +
-      '<div class="tbk-receipt-bold" style="font-size:13.5px;">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
-      '<div class="tbk-receipt-bold">KITCHEN ORDER</div>' +
+      '<div class="tbk-receipt-bold tbk-receipt-brand">' + escapeHtml(r.name || 'THE BUDDIES KITCHEN') + '</div>' +
+      '<div class="tbk-receipt-bold tbk-receipt-subtitle">KITCHEN ORDER</div>' +
       '</div>' +
       (isReprint ? '<div class="tbk-receipt-reprint-tag">*** REPRINT / DUPLICATE ***</div>' : '') +
       (receiptData.isTestPrint ? '<div class="tbk-receipt-reprint-tag">*** TEST PRINT ***</div>' : '') +
-      '<div class="tbk-receipt-divider"></div>' +
-      '<div class="tbk-receipt-center tbk-receipt-billno">ORDER NO: ' + escapeHtml(o.billNumber) + '</div>' +
-      (o.displayTime ? '<div class="tbk-receipt-center" style="font-size:10.5px;">Time: ' + escapeHtml(o.displayTime) + '</div>' : '') +
-      '<div class="tbk-receipt-divider"></div>' +
-      '<table class="tbk-receipt-table">' +
-      '<thead><tr><th class="tbk-col-no">ITEM NO</th><th class="tbk-col-item">ITEM</th><th class="tbk-col-qty">QTY</th></tr></thead>' +
-      '<tbody>' + itemsRows + '</tbody>' +
-      '</table>' +
-      instrHtml +
-      '<div class="tbk-receipt-divider"></div>' +
+      '<div class="tbk-receipt-double-divider"></div>' +
+      '<div class="tbk-receipt-center">' +
+      '<div class="tbk-receipt-order-label">ORDER NO.</div>' +
+      '<div class="tbk-receipt-billno tbk-kot-billno">' + escapeHtml(o.billNumber || '000') + '</div>' +
+      (o.displayTime ? '<div class="tbk-receipt-meta tbk-receipt-bold">' + escapeHtml(o.displayTime) + '</div>' : '') +
+      '</div>' +
+      '<div class="tbk-receipt-double-divider"></div>' +
+      '<div class="tbk-receipt-row tbk-receipt-bold" style="font-size:11px;">' +
+      '<span>FOOD ITEM</span><span>QTY</span>' +
+      '</div>' +
+      '<div class="tbk-receipt-divider" style="margin:3px 0 0;"></div>' +
+      itemBlocks +
+      overallHtml +
+      '<div class="tbk-receipt-row tbk-receipt-bold" style="font-size:12.5px;margin-top:4px;">' +
+      '<span>TOTAL QTY</span><span>' + escapeHtml(totalQty) + '</span>' +
+      '</div>' +
+      '<div class="tbk-receipt-double-divider"></div>' +
+      '<div class="tbk-receipt-center tbk-receipt-bold" style="font-size:11px;">KITCHEN COPY</div>' +
       '</div>'
     );
   }
@@ -2623,13 +2834,26 @@
     }
   }
 
+  function pushRawPaddedBytes(arr, str) {
+    // Preserves leading/trailing column alignment spaces for tabular ESC/POS lines
+    var clean = String(str === null || str === undefined ? '' : str)
+      .replace(/₹/g, 'Rs.')
+      .replace(/[—–]/g, '-')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/[^\x20-\x7E]/g, ' ');
+    for (var i = 0; i < clean.length; i++) {
+      arr.push(clean.charCodeAt(i) & 0x7f);
+    }
+  }
+
   function pushLine(arr, str) {
-    pushAsciiBytes(arr, str);
+    pushRawPaddedBytes(arr, str);
     arr.push(LF);
   }
 
   function pushEscInit(arr) {
-    arr.push(ESC, 0x40); // ESC @
+    arr.push(ESC, 0x40); // ESC @ (reset printer state)
   }
 
   function pushEscAlign(arr, mode) {
@@ -2641,9 +2865,17 @@
     arr.push(ESC, 0x45, on ? 1 : 0);
   }
 
-  function pushEscDoubleSize(arr, on) {
-    // GS ! n (0x11 = double width + double height, 0x00 = normal)
-    arr.push(GS, 0x21, on ? 0x11 : 0x00);
+  function pushEscSize(arr, widthMult, heightMult) {
+    // GS ! n: bits 0-2 = height multiplier - 1, bits 4-6 = width multiplier - 1
+    var w = Math.min(Math.max((widthMult || 1) - 1, 0), 7);
+    var h = Math.min(Math.max((heightMult || 1) - 1, 0), 7);
+    arr.push(GS, 0x21, (w << 4) | h);
+  }
+
+  function pushEscResetStyle(arr) {
+    pushEscSize(arr, 1, 1);
+    pushEscBold(arr, false);
+    pushEscAlign(arr, 0);
   }
 
   function pushEscFeedLines(arr, count) {
@@ -2651,39 +2883,44 @@
   }
 
   function appendCustomerEscPos(arr, receiptData, paperWidth) {
-    var width = getColumnWidth(paperWidth);
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
-    var div = buildDivider(width);
+    var cols = computeCustomerColumns(o.items, paperWidth);
+    var width = cols.width;
+    var div = buildDivider(width, '-');
     var dateStr = formatDisplayDateSlash(o.displayDate, o.businessDate);
     var timeStr = sanitizeAscii(o.displayTime || '');
-    var qtyWidth = 4;
-    var amtWidth = 9;
-    var nameWidth = width - qtyWidth - amtWidth - 2;
 
     pushEscInit(arr);
     pushEscAlign(arr, 1);
     pushEscBold(arr, true);
-    pushLine(arr, r.name || 'THE BUDDIES KITCHEN');
-    pushEscBold(arr, false);
+    pushEscSize(arr, 1, 2); // Double height, full line width preserved
+    pushLine(arr, sanitizeAscii(r.name || 'THE BUDDIES KITCHEN'));
+    pushEscSize(arr, 1, 1);
     if (r.address) {
+      pushEscBold(arr, false);
       wrapText(r.address, width).forEach(function (ln) { pushLine(arr, ln); });
     }
     if (r.contactNumber) {
-      pushLine(arr, 'Ph: ' + r.contactNumber);
+      pushEscBold(arr, false);
+      pushLine(arr, 'Ph: ' + sanitizeAscii(r.contactNumber));
     }
     pushEscBold(arr, true);
     pushLine(arr, 'CUSTOMER BILL');
     if (receiptData.isReprint) pushLine(arr, '*** REPRINT / DUPLICATE ***');
     if (o.orderStatus === 'CANCELLED') pushLine(arr, '*** CANCELLED BILL ***');
     if (receiptData.isTestPrint) pushLine(arr, '*** TEST PRINT ***');
-    pushEscBold(arr, false);
+    pushEscResetStyle(arr);
 
-    pushEscAlign(arr, 0);
     pushLine(arr, div);
+    pushEscAlign(arr, 1);
     pushEscBold(arr, true);
-    pushLine(arr, 'Order No: ' + sanitizeAscii(o.billNumber || '000'));
-    pushEscBold(arr, false);
+    pushLine(arr, 'ORDER NO.');
+    pushEscSize(arr, 2, 2); // Extra prominent Order Number (centered, <=16 chars fits 58mm)
+    pushLine(arr, sanitizeAscii(o.billNumber || '000'));
+    pushEscResetStyle(arr);
+    pushLine(arr, div);
+
     pushLine(arr, 'Date: ' + dateStr);
     if (timeStr) pushLine(arr, 'Time: ' + timeStr);
     if (o.customerName) pushLine(arr, 'Customer: ' + sanitizeAscii(o.customerName));
@@ -2691,100 +2928,176 @@
     pushLine(arr, div);
 
     pushEscBold(arr, true);
-    pushLine(arr, padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth) + ' ' + padLeft('AMOUNT', amtWidth));
+    if (!cols.useTwoLineMode) {
+      pushLine(
+        arr,
+        padRight('ITEM', cols.nameWidth) +
+        spaces(cols.gapBeforeQty) +
+        padLeft('QTY', cols.qtyWidth) +
+        spaces(cols.gapAfterQty) +
+        padLeft('AMOUNT', cols.amtWidth)
+      );
+    } else {
+      pushLine(arr, twoColLine('ITEM', 'QTY   AMOUNT', width));
+    }
     pushEscBold(arr, false);
+    pushLine(arr, div);
 
     (o.items || []).forEach(function (it) {
-      var wrappedName = wrapText(it.foodName || '', nameWidth);
-      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
-      var amtStr = padLeft(formatDecimal(it.lineTotal), amtWidth);
-      pushLine(arr, padRight(wrappedName[0], nameWidth) + ' ' + qtyStr + ' ' + amtStr);
-      for (var w = 1; w < wrappedName.length; w++) {
-        pushLine(arr, wrappedName[w]);
+      var qtyStr = padLeft(String(it.quantity || 0), cols.qtyWidth);
+      var amtStr = padLeft(formatDecimal(it.lineTotal), cols.amtWidth);
+      if (cols.useTwoLineMode) {
+        wrapText(it.foodName || '', width).forEach(function (ln) {
+          pushLine(arr, ln);
+        });
+        pushEscBold(arr, true);
+        pushLine(arr, twoColLine('', qtyStr + spaces(cols.gapAfterQty) + amtStr, width));
+        pushEscBold(arr, false);
+      } else {
+        var wrappedName = wrapText(it.foodName || '', cols.nameWidth);
+        pushRawPaddedBytes(arr, padRight(wrappedName[0], cols.nameWidth) + spaces(cols.gapBeforeQty));
+        pushEscBold(arr, true);
+        pushRawPaddedBytes(arr, qtyStr);
+        pushEscBold(arr, false);
+        pushLine(arr, spaces(cols.gapAfterQty) + amtStr);
+        for (var w = 1; w < wrappedName.length; w++) {
+          pushLine(arr, wrappedName[w]);
+        }
       }
     });
 
     pushLine(arr, div);
+    // Double-height bold TOTAL preserves full column alignment on right even for large Rs. amounts
     pushEscBold(arr, true);
+    pushEscSize(arr, 1, 2);
     pushLine(arr, twoColLine('TOTAL:', 'Rs.' + formatDecimal(o.grandTotal), width));
+    pushEscResetStyle(arr);
+    pushLine(arr, div);
+
+    pushRawPaddedBytes(arr, 'Payment: ');
+    pushEscBold(arr, true);
+    pushLine(arr, sanitizeAscii(o.paymentMethod || ''));
     pushEscBold(arr, false);
-    pushLine(arr, 'Payment: ' + sanitizeAscii(o.paymentMethod || '') + ' (' + sanitizeAscii(o.paymentStatus || '') + ')');
+
+    pushRawPaddedBytes(arr, 'Status : ');
+    pushEscBold(arr, true);
+    pushLine(arr, sanitizeAscii(o.paymentStatus || ''));
+    pushEscBold(arr, false);
+
     if (o.paymentMethod === 'CASH' && Number(o.amountReceived) > 0) {
       pushLine(arr, twoColLine('Cash Recd:', 'Rs.' + formatDecimal(o.amountReceived), width));
       pushLine(arr, twoColLine('Change:', 'Rs.' + formatDecimal(o.changeAmount), width));
     }
     pushLine(arr, div);
+
     pushEscAlign(arr, 1);
-    wrapText(r.footer || 'THANK YOU! VISIT AGAIN', width).forEach(function (fl) {
-      pushLine(arr, fl);
-    });
-    pushEscAlign(arr, 0);
+    var footer = sanitizeAscii(r.footer || '');
+    if (!footer || footer.toUpperCase() === 'THANK YOU! VISIT AGAIN.' || footer.toUpperCase() === 'THANK YOU! VISIT AGAIN') {
+      pushEscBold(arr, true);
+      pushLine(arr, 'THANK YOU!');
+      pushEscBold(arr, false);
+      pushLine(arr, 'Visit Again');
+    } else {
+      pushEscBold(arr, true);
+      wrapText(footer, width).forEach(function (fl) {
+        pushLine(arr, fl);
+      });
+    }
+    pushEscResetStyle(arr);
   }
 
   function appendKitchenEscPos(arr, receiptData, paperWidth) {
     var width = getColumnWidth(paperWidth);
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
-    var div = buildDivider(width);
-    var itemNoWidth = 8;
-    var qtyWidth = 4;
-    var nameWidth = width - itemNoWidth - qtyWidth - 2;
+    var eqDiv = buildDivider(width, '=');
+    var dashDiv = buildDivider(width, '-');
+    var totalQty = 0;
 
     pushEscInit(arr);
     pushEscAlign(arr, 1);
     pushEscBold(arr, true);
-    pushLine(arr, r.name || 'THE BUDDIES KITCHEN');
+    pushLine(arr, sanitizeAscii(r.name || 'THE BUDDIES KITCHEN'));
     pushLine(arr, 'KITCHEN ORDER');
     if (receiptData.isReprint) pushLine(arr, '*** REPRINT / DUPLICATE ***');
     if (receiptData.isTestPrint) pushLine(arr, '*** TEST PRINT ***');
-    pushEscBold(arr, false);
+    pushEscResetStyle(arr);
 
-    pushEscAlign(arr, 0);
-    pushLine(arr, div);
+    pushLine(arr, eqDiv);
     pushEscAlign(arr, 1);
     pushEscBold(arr, true);
-    pushEscDoubleSize(arr, true);
-    pushLine(arr, 'ORDER NO: ' + sanitizeAscii(o.billNumber || '000'));
-    pushEscDoubleSize(arr, false);
-    pushEscBold(arr, false);
-    if (o.displayTime) pushLine(arr, 'Time: ' + sanitizeAscii(o.displayTime));
-    pushEscAlign(arr, 0);
-    pushLine(arr, div);
+    pushLine(arr, 'ORDER NO.');
+    pushEscSize(arr, 2, 2); // Extra-large bold Order No
+    pushLine(arr, sanitizeAscii(o.billNumber || '000'));
+    pushEscSize(arr, 1, 1);
+    if (o.displayTime) {
+      pushLine(arr, sanitizeAscii(o.displayTime));
+    }
+    pushEscResetStyle(arr);
+    pushLine(arr, eqDiv);
 
     pushEscBold(arr, true);
-    pushLine(arr, padRight('ITEM NO', itemNoWidth) + ' ' + padRight('ITEM', nameWidth) + ' ' + padLeft('QTY', qtyWidth));
+    pushLine(arr, twoColLine('FOOD ITEM', 'QTY', width));
     pushEscBold(arr, false);
+    pushLine(arr, dashDiv);
 
-    var instructions = [];
     (o.items || []).forEach(function (it) {
-      var numStr = padRight(sanitizeAscii(it.itemNumber || ''), itemNoWidth);
-      var wrappedName = wrapText(it.foodName || '', nameWidth);
-      var qtyStr = padLeft(String(it.quantity || 0), qtyWidth);
-      pushLine(arr, numStr + ' ' + padRight(wrappedName[0], nameWidth) + ' ' + qtyStr);
-      for (var w = 1; w < wrappedName.length; w++) {
-        pushLine(arr, new Array(itemNoWidth + 2).join(' ') + wrappedName[w]);
+      totalQty += parseInt(it.quantity, 10) || 0;
+      pushEscBold(arr, true);
+      pushLine(arr, 'ITEM #' + sanitizeAscii(it.itemNumber || ''));
+
+      // Large (1x2 double-height) bold food item name + Extra-large (2x2) bold quantity
+      var layout = computeKotLineLayout(it.foodName, it.quantity, paperWidth);
+      pushEscSize(arr, 1, 2);
+      layout.prefixLines.forEach(function (ln) {
+        pushLine(arr, ln);
+      });
+
+      var leftText = layout.qtyLineText;
+      var padCount = Math.max(2, width - leftText.length - layout.qtyCells2x);
+      pushRawPaddedBytes(arr, leftText + spaces(padCount));
+      pushEscSize(arr, 2, 2);
+      pushLine(arr, layout.qtyStr);
+      pushEscResetStyle(arr);
+
+      var noteParts = splitInstructionParts(it.cookingInstructions);
+      if (noteParts.length > 0) {
+        pushEscBold(arr, true);
+        for (var n = 0; n < noteParts.length; n++) {
+          wrapText('NOTE: ' + noteParts[n].toUpperCase(), width).forEach(function (nl) {
+            pushLine(arr, nl);
+          });
+        }
+        pushEscBold(arr, false);
       }
-      if (it.cookingInstructions) {
-        instructions.push('#' + sanitizeAscii(it.itemNumber) + ': ' + sanitizeAscii(it.cookingInstructions));
-      }
+
+      pushLine(arr, dashDiv);
     });
 
     if (o.overallInstructions) {
-      instructions.push('Order: ' + sanitizeAscii(o.overallInstructions));
+      var orderParts = splitInstructionParts(o.overallInstructions);
+      if (orderParts.length > 0) {
+        pushEscBold(arr, true);
+        for (var k = 0; k < orderParts.length; k++) {
+          wrapText('ORDER NOTE: ' + orderParts[k].toUpperCase(), width).forEach(function (ol) {
+            pushLine(arr, ol);
+          });
+        }
+        pushEscBold(arr, false);
+        pushLine(arr, dashDiv);
+      }
     }
 
-    pushLine(arr, div);
-    if (instructions.length > 0) {
-      pushEscBold(arr, true);
-      pushLine(arr, 'COOKING INSTRUCTIONS:');
-      pushEscBold(arr, false);
-      instructions.forEach(function (inst) {
-        wrapText(inst, width).forEach(function (ln) {
-          pushLine(arr, ln);
-        });
-      });
-      pushLine(arr, div);
-    }
+    pushEscBold(arr, true);
+    pushEscSize(arr, 1, 2);
+    pushLine(arr, twoColLine('TOTAL QTY', String(totalQty), width));
+    pushEscResetStyle(arr);
+
+    pushLine(arr, eqDiv);
+    pushEscAlign(arr, 1);
+    pushEscBold(arr, true);
+    pushLine(arr, 'KITCHEN COPY');
+    pushEscResetStyle(arr);
   }
 
   function resolveEffectiveSections(receiptType, prefs) {
@@ -2801,7 +3114,7 @@
   }
 
   /**
-   * Builds combined ESC/POS Uint8Array respecting toggles, copies, and manual tear feeds.
+   * Builds combined ESC/POS Uint8Array respecting toggles, copies, and compact manual tear feeds.
    * Never emits automatic cutter commands.
    */
   function buildEscPosJobBytes(receiptData, receiptType, prefsInput) {
@@ -2819,24 +3132,23 @@
       if (sections.customer) {
         appendCustomerEscPos(arr, receiptData, paperWidth);
         if (sections.kitchen || copy < prefs.copies - 1) {
-          // Paper feed + manual tear marker between receipts
-          pushEscFeedLines(arr, 3);
-          pushLine(arr, centerLine('- - - TEAR HERE - - -', width));
           pushEscFeedLines(arr, 2);
+          pushLine(arr, centerLine('- - - TEAR HERE - - -', width));
+          pushEscFeedLines(arr, 1);
         }
       }
       if (sections.kitchen) {
         appendKitchenEscPos(arr, receiptData, paperWidth);
         if (copy < prefs.copies - 1) {
-          pushEscFeedLines(arr, 3);
-          pushLine(arr, centerLine('- - - TEAR HERE - - -', width));
           pushEscFeedLines(arr, 2);
+          pushLine(arr, centerLine('- - - TEAR HERE - - -', width));
+          pushEscFeedLines(arr, 1);
         }
       }
     }
 
-    // Final paper feed so user can tear cleanly without automatic cutter command
-    pushEscFeedLines(arr, 4);
+    // Compact trailing feed for manual serrated tear bar without excess wasted paper
+    pushEscFeedLines(arr, 3);
     return new Uint8Array(arr);
   }
 
@@ -3168,6 +3480,8 @@
     savePreferences: savePreferences,
     getConfigurationStatus: getConfigurationStatus,
     getColumnWidth: getColumnWidth,
+    computeCustomerColumns: computeCustomerColumns,
+    computeKotLineLayout: computeKotLineLayout,
     formatCustomerReceiptText: formatCustomerReceiptText,
     formatKitchenReceiptText: formatKitchenReceiptText,
     buildCustomerReceiptHtml: buildCustomerReceiptHtml,

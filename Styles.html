@@ -692,10 +692,10 @@
     max-width: 100%;
     background-color: #FFFFFF;
     color: #000000;
-    padding: 3.5mm 3mm;
+    padding: 3mm 2.5mm;
     font-family: 'Courier New', Courier, ui-monospace, monospace;
-    font-size: 11.5px;
-    line-height: 1.3;
+    font-size: 11px;
+    line-height: 1.28;
     border: 1px solid #CFC8BC;
     box-shadow: 0 2px 6px rgba(0,0,0,0.08);
   }
@@ -706,6 +706,26 @@
     width: 80mm;
   }
 
+  .tbk-receipt-brand {
+    font-size: 14px;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+  }
+  .tbk-receipt-subtitle {
+    font-size: 11.5px;
+    margin-top: 2px;
+    letter-spacing: 0.04em;
+  }
+  .tbk-receipt-order-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  .tbk-receipt-meta {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
   .tbk-receipt-table {
     width: 100%;
     border-collapse: collapse;
@@ -714,7 +734,7 @@
   }
   .tbk-receipt-table th,
   .tbk-receipt-table td {
-    padding: 2px 1px;
+    padding: 2.5px 1px;
     vertical-align: top;
     word-break: break-word;
     overflow-wrap: anywhere;
@@ -722,27 +742,41 @@
   .tbk-receipt-table thead th {
     border-bottom: 1px dashed #000000;
     font-weight: 700;
+    padding-bottom: 3px;
   }
+  .tbk-col-cust-item { width: 58%; text-align: left; padding-right: 4px !important; }
+  .tbk-col-cust-qty  { width: 14%; text-align: right; font-weight: 700; padding-right: 4px !important; }
+  .tbk-col-cust-amt  { width: 28%; text-align: right; font-variant-numeric: tabular-nums; }
   .tbk-col-no { width: 22%; text-align: left; }
   .tbk-col-item { width: 54%; text-align: left; }
   .tbk-col-qty { width: 16%; text-align: right; }
   .tbk-col-amt { width: 28%; text-align: right; }
-  .tbk-kot-qty-cell {
-    font-size: 13px;
-    font-weight: 700;
-  }
 
   .tbk-receipt-center { text-align: center; }
   .tbk-receipt-bold { font-weight: 700; }
   .tbk-receipt-divider {
     border-top: 1px dashed #000000;
-    margin: 5px 0;
+    margin: 4px 0;
+  }
+  .tbk-receipt-double-divider {
+    border-top: 3px double #000000;
+    margin: 4px 0;
   }
   .tbk-receipt-billno {
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    margin: 3px 0;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.1;
+    margin: 1px 0 2px;
+  }
+  .tbk-kot-billno {
+    font-size: 25px;
+  }
+  .tbk-receipt-total-row {
+    font-size: 15.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    padding: 1px 0;
   }
   .tbk-receipt-reprint-tag {
     border: 1px solid #000000;
@@ -755,17 +789,43 @@
   .tbk-receipt-row {
     display: flex;
     justify-content: space-between;
+    align-items: baseline;
     gap: 6px;
   }
-  .tbk-kot-qty {
-    font-size: 15px;
+  .tbk-kot-item-block {
+    padding: 4px 0;
+    border-bottom: 1px dashed #000000;
+  }
+  .tbk-kot-item-no {
+    font-size: 10.5px;
     font-weight: 700;
-    margin-top: 2px;
+    letter-spacing: 0.03em;
+  }
+  .tbk-kot-item-main {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 1px;
+  }
+  .tbk-kot-food-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .tbk-kot-qty-big {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.05;
+    flex-shrink: 0;
   }
   .tbk-kot-note {
     font-weight: 700;
-    font-size: 12px;
+    font-size: 11.5px;
     margin-top: 2px;
+    line-height: 1.2;
   }
 
   /* Dedicated @media print rules for 58mm / 80mm thermal printers */
