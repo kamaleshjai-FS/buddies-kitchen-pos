@@ -87,13 +87,14 @@ function inspectEscPosLines(bytes) {
       i += 2; continue;
     }
     if (b === 0x0a) {
-      lines.push({ text: currentText, visualCols: currentVisualCols });
+      lines.push({ text: currentText, visualCols: currentVisualCols, lineBoldStart: bold });
       if (currentVisualCols > maxVisualCols) maxVisualCols = currentVisualCols;
       currentText = '';
       currentVisualCols = 0;
       continue;
     }
     if (b >= 32 && b <= 126) {
+      if (currentText.length === 0) lines._firstCharBold = bold;
       currentText += String.fromCharCode(b);
       currentVisualCols += widthMult;
     }
@@ -140,6 +141,35 @@ describe('Customer & Kitchen Thermal Receipt Layout Optimization', () => {
     assert.ok(audit.maxVisualCols <= 32, `Expected max 32 visual cols with 2x width, got ${audit.maxVisualCols}`);
     assert.equal(audit.finalStateReset, true, 'ESC/POS font/bold/align state must reset at section end');
     assert.ok(audit.stylesObserved.some((s) => s.widthMult === 2 && s.heightMult === 2), 'Large 2x2 order number/qty must be emitted');
+
+    const kotFoodLine = audit.lines.find((l) => l.text.includes('SHAWAYA QTR'));
+    assert.ok(kotFoodLine, 'Kitchen ticket ESC/POS output must contain food item');
+    assert.equal(
+      (() => {
+        // Track exact bold flag for each character of KOT food name line
+        let isBold = false;
+        let cur = '';
+        let foodNameBold = null;
+        for (let i = 0; i < escBytes.length; i++) {
+          const b = escBytes[i];
+          if (b === 0x1b && escBytes[i + 1] === 0x45) { isBold = Boolean(escBytes[i + 2]); i += 2; continue; }
+          if (b === 0x1b && (escBytes[i + 1] === 0x40)) { isBold = false; i += 1; continue; }
+          if (b === 0x1b && i + 2 < escBytes.length && (escBytes[i + 1] === 0x61 || escBytes[i + 1] === 0x64)) { i += 2; continue; }
+          if (b === 0x1d && i + 2 < escBytes.length && escBytes[i + 1] === 0x21) { i += 2; continue; }
+          if (b === 0x0a) {
+            if (cur.startsWith('SHAWAYA QTR')) break;
+            cur = ''; continue;
+          }
+          if (b >= 32 && b <= 126) {
+            if (cur.length === 0) foodNameBold = isBold;
+            cur += String.fromCharCode(b);
+          }
+        }
+        return foodNameBold;
+      })(),
+      false,
+      'Kitchen food item name must NOT be bold (prevents 58mm thermal ink bleeding)'
+    );
 
     assert.ok(custText.includes('ITEM                 QTY  AMOUNT'));
     assert.ok(custText.includes('Shawaya QTR            1  120.00'));
