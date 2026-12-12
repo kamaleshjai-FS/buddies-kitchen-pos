@@ -14,6 +14,7 @@
 
   var METHODS = {
     ANDROID_APP: 'ANDROID_APP',
+    RAWBT_WS: 'RAWBT_WS',
     SYSTEM_PRINT: 'SYSTEM_PRINT',
     WEB_BLUETOOTH_BLE: 'WEB_BLUETOOTH_BLE'
   };
@@ -56,7 +57,12 @@
   function normalizePreferences(raw) {
     var src = raw && typeof raw === 'object' ? raw : {};
     var method = src.method;
-    if (method !== METHODS.ANDROID_APP && method !== METHODS.SYSTEM_PRINT && method !== METHODS.WEB_BLUETOOTH_BLE) {
+    if (
+      method !== METHODS.ANDROID_APP &&
+      method !== METHODS.RAWBT_WS &&
+      method !== METHODS.SYSTEM_PRINT &&
+      method !== METHODS.WEB_BLUETOOTH_BLE
+    ) {
       method = getDefaultMethod();
     }
     var paperWidth = src.paperWidth === '80mm' ? '80mm' : '58mm';
@@ -70,7 +76,7 @@
       copies: copies,
       customerEnabled: src.customerEnabled !== false,
       kitchenEnabled: src.kitchenEnabled !== false,
-      androidBridgeApp: src.androidBridgeApp === 'RAWBT_INTENT' ? 'RAWBT_INTENT' : 'RAWBT'
+      androidBridgeApp: src.androidBridgeApp === 'RAWBT' ? 'RAWBT' : 'RAWBT_INTENT'
     };
   }
 
@@ -113,13 +119,25 @@
       return {
         verifiedConnected: false,
         badgeClass: 'text-bg-primary',
-        badgeLabel: 'Configured (External App)',
+        badgeLabel: 'Configured (RawBT App)',
         detail:
-          'Configured: Android Print App (RawBT) · ' +
+          'Configured: Android Print App (RawBT Intent) · ' +
           prefs.paperWidth +
           ' (' +
           cols +
-          ' cols) · Uses Bluetooth Classic SPP via installed Android print app.'
+          ' cols) · Make sure your Bluetooth printer is selected inside RawBT Settings.'
+      };
+    }
+
+    if (prefs.method === METHODS.RAWBT_WS) {
+      return {
+        verifiedConnected: false,
+        badgeClass: 'text-bg-primary',
+        badgeLabel: 'Configured (RawBT Server)',
+        detail:
+          'Configured: RawBT Local WebSocket (ws://localhost:40213) · ' +
+          prefs.paperWidth +
+          ' · Requires WebSocket Server enabled in RawBT app.'
       };
     }
 
@@ -755,24 +773,31 @@
 
   /* ---------------- Platform Printing Adapters ---------------- */
 
-  function dispatchRawbtUrl(rawbtUrl) {
-    // Synchronous user-gesture dispatch supporting Apps Script sandboxed iframes & Android Chrome
-    var launched = false;
+  function dispatchRawbtUrl(targetUrl) {
+    // Escape Google Apps Script's sandboxed iframe via _blank popup/tab user activation
+    var opened = false;
     try {
-      var a = document.createElement('a');
-      a.href = rawbtUrl;
-      a.target = '_top';
-      a.rel = 'noopener';
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      launched = true;
+      var win = global.open(targetUrl, '_blank');
+      if (win) opened = true;
     } catch (e) {
-      launched = false;
+      opened = false;
     }
-    if (!launched) {
-      global.location.href = rawbtUrl;
+    if (!opened) {
+      try {
+        var a = document.createElement('a');
+        a.href = targetUrl;
+        a.target = '_blank';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        opened = true;
+      } catch (e2) {
+        opened = false;
+      }
+    }
+    if (!opened) {
+      global.location.href = targetUrl;
     }
   }
 
@@ -785,8 +810,7 @@
       b64 +
       '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
 
-    var targetUrl = prefs.androidBridgeApp === 'RAWBT_INTENT' ? intentUrl : rawbtUrl;
-    var openedAt = Date.now();
+    var targetUrl = prefs.androidBridgeApp === 'RAWBT' ? rawbtUrl : intentUrl;
     var appSwitchObserved = false;
 
     function onVisibilityOrBlur() {
@@ -812,10 +836,66 @@
           rawbtUrl: rawbtUrl,
           intentUrl: intentUrl,
           message: appSwitchObserved
-            ? 'Receipt sent to Android Print App (RawBT). Confirm paper output before closing.'
-            : 'External print app did not open automatically. Tap "Open RawBT App" below, install RawBT Print Service, or switch to System Print.'
+            ? 'Receipt sent to RawBT. Check your printer paper output and tap "Confirm Printed".'
+            : 'If RawBT did not open automatically (blocked by Apps Script iframe or popup blocker), tap "Open RawBT App" below or use System Print (enable RawBT in Android Printing settings).'
         });
       }, 900);
+    });
+  }
+
+  function printViaRawbtWebSocket(receiptData, receiptType, prefs) {
+    var bytes;
+    try {
+      bytes = buildEscPosJobBytes(receiptData, receiptType, prefs);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    if (typeof global.WebSocket !== 'function') {
+      return Promise.reject(new Error('WebSocket is not supported in this browser.'));
+    }
+
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var ws;
+      try {
+        ws = new global.WebSocket('ws://127.0.0.1:40213/');
+        ws.binaryType = 'arraybuffer';
+      } catch (openErr) {
+        reject(new Error('Could not connect to RawBT WebSocket (ws://127.0.0.1:40213).'));
+        return;
+      }
+
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        try { ws.close(); } catch (e) {}
+        reject(new Error('RawBT WebSocket server (port 40213) did not respond. Enable it in RawBT or use Android Print App / System Print.'));
+      }, 2500);
+
+      ws.onopen = function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          ws.send(bytes.buffer);
+          ws.close(1000, 'Print complete');
+          resolve({
+            outcome: 'PRINT_REQUESTED',
+            verifiedPrinted: false,
+            adapter: METHODS.RAWBT_WS,
+            message: 'Receipt sent to RawBT WebSocket (port 40213). Confirm paper output before closing.'
+          });
+        } catch (sendErr) {
+          reject(new Error('Failed sending ESC/POS bytes to RawBT WebSocket.'));
+        }
+      };
+
+      ws.onerror = function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error('RawBT WebSocket server not running on port 40213. Enable Server in RawBT or switch to Android Print App / System Print.'));
+      };
     });
   }
 
@@ -951,6 +1031,9 @@
 
     if (prefs.method === METHODS.ANDROID_APP) {
       return printViaAndroidApp(receiptData, rType, prefs);
+    }
+    if (prefs.method === METHODS.RAWBT_WS) {
+      return printViaRawbtWebSocket(receiptData, rType, prefs);
     }
     if (prefs.method === METHODS.WEB_BLUETOOTH_BLE) {
       return printViaWebBluetoothBle(receiptData, rType, prefs);

@@ -134,8 +134,9 @@
               <div class="col-12 col-md-5">
                 <label for="printerMethodSelect" class="form-label small fw-semibold mb-1">Printing Method</label>
                 <select id="printerMethodSelect" class="form-select">
-                  <option value="ANDROID_APP">Android Print App (RawBT / Bluetooth Classic)</option>
-                  <option value="SYSTEM_PRINT">System Print (Windows Driver / Android Print Service)</option>
+                  <option value="ANDROID_APP">Android Print App (RawBT Intent)</option>
+                  <option value="RAWBT_WS">RawBT Local Server (WebSocket 40213)</option>
+                  <option value="SYSTEM_PRINT">System Print (Android Print Service / Windows Driver)</option>
                   <option value="WEB_BLUETOOTH_BLE">Web Bluetooth BLE (BLE Printers Only — Optional)</option>
                 </select>
               </div>

@@ -1083,10 +1083,12 @@
     var errBox = document.getElementById('receiptPrintErrorBox');
     var helpBox = document.getElementById('receiptSetupHelpBox');
     var rawbtLink = document.getElementById('rawbtFallbackLink');
+    var rawbtIntentLink = document.getElementById('rawbtIntentFallbackLink');
     if (noteEl) noteEl.classList.add('d-none');
     if (errBox) errBox.classList.add('d-none');
     if (helpBox) helpBox.classList.add('d-none');
     if (rawbtLink) rawbtLink.classList.add('d-none');
+    if (rawbtIntentLink) rawbtIntentLink.classList.add('d-none');
 
     var label = document.getElementById('receiptModalLabel');
     label.textContent =
@@ -1113,6 +1115,7 @@
     var errBox = document.getElementById('receiptPrintErrorBox');
     var errMsg = document.getElementById('receiptPrintErrorMsg');
     var rawbtLink = document.getElementById('rawbtFallbackLink');
+    var rawbtIntentLink = document.getElementById('rawbtIntentFallbackLink');
 
     state.isPrinting = true;
     setReceiptPrintButtonsDisabled(true);
@@ -1134,6 +1137,10 @@
           if (errMsg) {
             errMsg.textContent =
               'Order saved successfully. ' + (result.message || 'External print app did not open. Use Reprint if needed.');
+          }
+          if (rawbtIntentLink && result.intentUrl) {
+            rawbtIntentLink.href = result.intentUrl;
+            rawbtIntentLink.classList.remove('d-none');
           }
           if (rawbtLink && result.rawbtUrl) {
             rawbtLink.href = result.rawbtUrl;
@@ -1159,6 +1166,7 @@
             reason +
             '). Please check your printer and use the Reprint option.';
         }
+        if (rawbtIntentLink) rawbtIntentLink.classList.add('d-none');
         if (rawbtLink) rawbtLink.classList.add('d-none');
         if (errBox) errBox.classList.remove('d-none');
         if (state.token && state.isOnline && o && o.orderId && !state.activeReceiptData.isTestPrint) {
