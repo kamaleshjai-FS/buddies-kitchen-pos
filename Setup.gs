@@ -298,9 +298,59 @@ function seedDemoMenuIfEmpty_(now) {
   appendRowsBatch_(data.sheet, rows, [1]);
 }
 
+function hasValidStaffRow_(table) {
+  if (!table || !table.rows) return false;
+  for (var i = 0; i < table.rows.length; i++) {
+    var d = table.rows[i].data || {};
+    if (normalizeItemNumber_(d.Staff_ID)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Restores default Staff sheet rows (ADMIN-TBK & TBK) only if the Staff sheet
+ * is missing headers or contains zero Staff_ID rows (e.g. accidental sheet clear).
+ * Never alters existing Staff rows or custom password hashes.
+ */
+function ensureDefaultStaffIfEmptyLocked_() {
+  var ss = getSpreadsheet_();
+  var sheet = ss.getSheetByName(TBK_CONSTANTS.SHEETS.STAFF);
+  var table = sheet ? readSheetRows_(TBK_CONSTANTS.SHEETS.STAFF) : null;
+  if (table && hasValidStaffRow_(table)) {
+    return false;
+  }
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(TBK_CONSTANTS.LOCK_TIMEOUT_MS)) {
+    return false;
+  }
+  try {
+    sheet = ss.getSheetByName(TBK_CONSTANTS.SHEETS.STAFF);
+    if (!sheet) {
+      sheet = ss.insertSheet(TBK_CONSTANTS.SHEETS.STAFF);
+    }
+    ensureSheetHeaders_(sheet, TBK_SHEET_SCHEMAS.Staff);
+    table = readSheetRows_(TBK_CONSTANTS.SHEETS.STAFF);
+    if (hasValidStaffRow_(table)) {
+      return false;
+    }
+    var now = nowIso_();
+    seedDefaultStaffIfEmpty_(now, '');
+    if (!hasAnyConfiguredCredentials_()) {
+      seedInitialCredentialHashesOnce_(now);
+    }
+    logSystemEvent_('RECOVER_STAFF_SHEET', TBK_CONSTANTS.SHEETS.STAFF, 'SYSTEM', 'SUCCESS', 'Restored default Staff rows on empty Staff sheet');
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function seedDefaultStaffIfEmpty_(now, adminEmail) {
   var data = readSheetRows_(TBK_CONSTANTS.SHEETS.STAFF);
-  if (data.rows.length > 0) return;
+  if (hasValidStaffRow_(data)) return;
 
   var ownerEmail = adminEmail;
   if (!ownerEmail) {

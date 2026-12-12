@@ -158,6 +158,7 @@ function issueSessionToken_(staff, authMethod) {
  * Returns public auth bootstrap info (never leaks secrets, user lists, or auto-login tokens).
  */
 function getAuthBootstrapState() {
+  ensureDefaultStaffIfEmptyLocked_();
   var needsInitialSetup = !hasAnyConfiguredCredentials_();
   return {
     ok: true,
@@ -208,6 +209,9 @@ function authenticateStaff(identifier, password) {
   }
 
   var staff = findStaffRecord_(cleanId);
+  if (!staff && ensureDefaultStaffIfEmptyLocked_()) {
+    staff = findStaffRecord_(cleanId);
+  }
   if (!staff || !staff.active) {
     logSystemEvent_('AUTH_LOGIN_FAILED', cleanId, cleanId, 'DENIED', 'Unknown or inactive staff');
     throwAppError_('INVALID_CREDENTIALS', 'Invalid credentials or inactive staff account.', false);

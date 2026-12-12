@@ -495,4 +495,33 @@ describe('The Buddies Kitchen POS — Server Suite', () => {
       assert.equal(blocked.error.code, 'FORBIDDEN_RPC');
     });
   });
+
+  it('recovers default Admin and Staff rows when Staff sheet rows are accidentally cleared without overwriting changed passwords', () => {
+    const { ctx, spreadsheet, adminToken } = setupInitializedEnv();
+
+    // Admin sets custom password for TBK first
+    ctx.upsertStaffMember(adminToken, {
+      staffId: 'TBK',
+      staffName: 'Counter Staff',
+      role: 'STAFF',
+      active: true,
+      password: 'NewStaffPass99'
+    });
+
+    // Simulate user accidentally deleting all data rows from the Staff sheet
+    const staffSheet = spreadsheet.getSheetByName('Staff');
+    staffSheet._rows = [staffSheet._rows[0]];
+    assert.equal(staffSheet.getLastRow(), 1);
+
+    // Calling getAuthBootstrapState restores ADMIN-TBK and TBK in Staff sheet
+    const boot = ctx.getAuthBootstrapState();
+    assert.equal(boot.needsInitialAdminSetup, false);
+    assert.equal(staffSheet.getLastRow(), 3);
+
+    // Default admin login & custom staff password are preserved
+    const adminLogin = ctx.authenticateStaff('ADMIN-TBK', '1020');
+    assert.equal(adminLogin.session.staff.role, 'ADMIN');
+    const staffLogin = ctx.authenticateStaff('TBK', 'NewStaffPass99');
+    assert.equal(staffLogin.session.staff.role, 'STAFF');
+  });
 });
