@@ -11,7 +11,10 @@ var TBK_SHEET_SCHEMAS = {
     'Unit_Price',
     'Available',
     'Active',
-    'Updated_At'
+    'Updated_At',
+    'Has_Variants',
+    'Roll_Price',
+    'Mug_Price'
   ],
   Orders: [
     'Order_ID',
@@ -54,7 +57,8 @@ var TBK_SHEET_SCHEMAS = {
     'Unit_Price',
     'Line_Total',
     'Cooking_Instructions',
-    'Created_At'
+    'Created_At',
+    'Variant'
   ],
   Settings: [
     'Setting_Key',
@@ -127,6 +131,19 @@ var TBK_DEMO_MENU_ITEMS = [
   { itemNumber: '32', foodName: 'Loaded Chicken Shawarma', category: 'Shawarma', unitPrice: 119, available: true, active: true },
   { itemNumber: '41', foodName: 'Crispy Fried Chicken', category: 'Fried Chicken', unitPrice: 149, available: true, active: true }
 ];
+
+var TBK_SHAWARMA_VARIANT_MENU = {
+  '1':  { foodName: 'Buddies Shawarma',   rollPrice: 120, mugPrice: 160 },
+  '2':  { foodName: 'Zombie Shawarma',    rollPrice: 120, mugPrice: 160 },
+  '3':  { foodName: 'Bun Shawarma',       rollPrice: 120, mugPrice: 160 },
+  '4':  { foodName: 'Lays Shawarma',      rollPrice: 120, mugPrice: 160 },
+  '5':  { foodName: 'Loaded Shawarma',    rollPrice: null, mugPrice: 160 },
+  '6':  { foodName: 'Classic Shawarma',   rollPrice: 100, mugPrice: 150 },
+  '7':  { foodName: 'Tandoori Shawarma',  rollPrice: 100, mugPrice: 150 },
+  '8':  { foodName: 'Peri Peri Shawarma', rollPrice: 100, mugPrice: 150 },
+  '9':  { foodName: 'Mexican Shawarma',   rollPrice: 100, mugPrice: 150 },
+  '10': { foodName: 'Schezwan Shawarma',  rollPrice: 100, mugPrice: 150 }
+};
 
 /**
  * Safely initializes all 8 Google Sheets, headers, defaults, and script secrets.
@@ -291,7 +308,10 @@ function seedDemoMenuIfEmpty_(now) {
         Unit_Price: item.unitPrice,
         Available: true,
         Active: true,
-        Updated_At: now
+        Updated_At: now,
+        Has_Variants: false,
+        Roll_Price: '',
+        Mug_Price: ''
       })
     );
   }
@@ -469,4 +489,166 @@ function applySheetProtections_(ss) {
     // Protection requires editor/owner context; log safely without blocking setup
     logSystemEvent_('PROTECT_SHEETS', ss.getId(), 'SYSTEM', 'WARN', err && err.message ? err.message : 'Skipped');
   }
+}
+
+/**
+ * Safely migrates Menu sheet items 1–10 to Roll/Mug variants, removes redundant 11–19
+ * Shawarma Mug rows, sets Has_Variants=FALSE on all remaining items, and appends Variant
+ * column to Order_Items — after creating a full backup copy of Menu.
+ */
+function migrateMenuToVariantsInternal_(actorId) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(TBK_CONSTANTS.LOCK_TIMEOUT_MS)) {
+    throwAppError_('SYSTEM_BUSY', 'System is busy. Please retry migration.', true);
+  }
+
+  try {
+    var ss = getSpreadsheet_();
+    var menuSheet = getSheetOrThrow_(TBK_CONSTANTS.SHEETS.MENU);
+    var itemsSheet = getSheetOrThrow_(TBK_CONSTANTS.SHEETS.ORDER_ITEMS);
+
+    // 1. Create a full Menu backup sheet before touching any data
+    var lastRowBefore = menuSheet.getLastRow();
+    var lastColBefore = menuSheet.getLastColumn();
+    var stamp = formatInTimezone_(new Date(), TBK_CONSTANTS.DEFAULT_TIMEZONE, 'yyyyMMdd_HHmmss');
+    var backupName = 'Menu_Backup_' + stamp;
+    if (ss.getSheetByName(backupName)) {
+      backupName = backupName + '_' + String(Date.now()).slice(-3);
+    }
+    var backupSheet = ss.insertSheet(backupName);
+    if (lastRowBefore > 0 && lastColBefore > 0) {
+      var snapValues = menuSheet.getRange(1, 1, lastRowBefore, lastColBefore).getValues();
+      backupSheet.getRange(1, 1, snapValues.length, lastColBefore).setValues(snapValues);
+    }
+
+    // 2. Append new columns at the end without altering existing column positions
+    ensureSheetHeaders_(menuSheet, TBK_SHEET_SCHEMAS.Menu);
+    ensureSheetHeaders_(itemsSheet, TBK_SHEET_SCHEMAS.Order_Items);
+
+    var table = readSheetRows_(TBK_CONSTANTS.SHEETS.MENU, true);
+    var headers = table.headerMap.headers;
+    var now = nowIso_();
+    var rowsToDelete = [];
+    var seenVariantIds = {};
+    var migratedVariantItems = [];
+    var nonVariantUpdated = 0;
+
+    for (var i = 0; i < table.rows.length; i++) {
+      var row = table.rows[i];
+      var itemNum = normalizeItemNumber_(
+        row.display.Item_Number !== undefined && row.display.Item_Number !== ''
+          ? row.display.Item_Number
+          : row.data.Item_Number
+      );
+      var numInt = /^\d+$/.test(itemNum) ? parseInt(itemNum, 10) : NaN;
+      var rawName = sanitizeText_(unsanitizeFromSheet_(row.data.Food_Name), 120);
+      var rawCat = sanitizeText_(unsanitizeFromSheet_(row.data.Category), 60);
+
+      // Ignore empty pre-formatted checkbox/filler rows with no Item_Number or Food_Name
+      if (!itemNum && !rawName) {
+        continue;
+      }
+
+      // Mark redundant Shawarma Mug rows numbered 11-19 for removal
+      if (numInt >= 11 && numInt <= 19 && (/shawarma|mug/i.test(rawName) || /shawarma/i.test(rawCat))) {
+        rowsToDelete.push({ rowNumber: row.rowNumber, itemNumber: itemNum, foodName: rawName });
+        continue;
+      }
+
+      if (TBK_SHAWARMA_VARIANT_MENU[itemNum]) {
+        var spec = TBK_SHAWARMA_VARIANT_MENU[itemNum];
+        seenVariantIds[itemNum] = true;
+        var defaultRefPrice = spec.rollPrice !== null ? spec.rollPrice : spec.mugPrice;
+        var updatedObj = Object.assign({}, row.data, {
+          Item_Number: itemNum,
+          Food_Name: sanitizeForSheet_(spec.foodName, 120),
+          Category: sanitizeForSheet_(rawCat || 'Shawarma', 60),
+          Unit_Price: defaultRefPrice,
+          Has_Variants: true,
+          Roll_Price: spec.rollPrice !== null ? spec.rollPrice : '',
+          Mug_Price: spec.mugPrice !== null ? spec.mugPrice : '',
+          Updated_At: now
+        });
+        var arr = buildRowArray_(headers, updatedObj);
+        menuSheet.getRange(row.rowNumber, 1, 1, headers.length).setValues([arr]);
+        migratedVariantItems.push(itemNum);
+      } else {
+        var otherObj = Object.assign({}, row.data, {
+          Has_Variants: false,
+          Roll_Price: '',
+          Mug_Price: ''
+        });
+        var otherArr = buildRowArray_(headers, otherObj);
+        menuSheet.getRange(row.rowNumber, 1, 1, headers.length).setValues([otherArr]);
+        nonVariantUpdated++;
+      }
+    }
+
+    // Delete rows 11-19 bottom-up so row numbers never shift beneath earlier deletions
+    rowsToDelete.sort(function (a, b) { return b.rowNumber - a.rowNumber; });
+    for (var d = 0; d < rowsToDelete.length; d++) {
+      menuSheet.deleteRow(rowsToDelete[d].rowNumber);
+    }
+
+    // Insert any missing Shawarma items 1-10 if absent from Menu sheet
+    var variantIds = Object.keys(TBK_SHAWARMA_VARIANT_MENU);
+    var toInsert = [];
+    for (var v = 0; v < variantIds.length; v++) {
+      var idKey = variantIds[v];
+      if (!seenVariantIds[idKey]) {
+        var vSpec = TBK_SHAWARMA_VARIANT_MENU[idKey];
+        toInsert.push(
+          buildRowArray_(headers, {
+            Item_Number: idKey,
+            Food_Name: sanitizeForSheet_(vSpec.foodName, 120),
+            Category: 'Shawarma',
+            Unit_Price: vSpec.rollPrice !== null ? vSpec.rollPrice : vSpec.mugPrice,
+            Available: true,
+            Active: true,
+            Updated_At: now,
+            Has_Variants: true,
+            Roll_Price: vSpec.rollPrice !== null ? vSpec.rollPrice : '',
+            Mug_Price: vSpec.mugPrice !== null ? vSpec.mugPrice : ''
+          })
+        );
+        migratedVariantItems.push(idKey);
+      }
+    }
+    if (toInsert.length > 0) {
+      appendRowsBatch_(menuSheet, toInsert, [1]);
+    }
+
+    logSystemEvent_(
+      'MIGRATE_MENU_VARIANTS',
+      backupName,
+      actorId || 'SYSTEM',
+      'SUCCESS',
+      'Variants=' + migratedVariantItems.length + ',Deleted=' + rowsToDelete.length + ',Other=' + nonVariantUpdated
+    );
+
+    return {
+      ok: true,
+      backupSheetName: backupName,
+      migratedVariantItems: migratedVariantItems,
+      removedRedundantItems: rowsToDelete.map(function (r) { return { itemNumber: r.itemNumber, foodName: r.foodName }; }),
+      nonVariantUpdated: nonVariantUpdated
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Runnable directly from the Apps Script Editor to migrate Menu to Roll/Mug variants.
+ */
+function migrateMenuToVariants() {
+  return migrateMenuToVariantsInternal_('EDITOR');
+}
+
+/**
+ * Admin-only RPC endpoint to run Menu Roll/Mug migration safely.
+ */
+function migrateMenuToVariantsAdmin(token) {
+  var session = authorizeRole(token, [TBK_CONSTANTS.ROLES.ADMIN]);
+  return migrateMenuToVariantsInternal_(session.staffId);
 }

@@ -215,7 +215,9 @@ function getTopSellingItems(token, dateFilter) {
     if (!validOrderIds[itemOrderId]) continue;
 
     var itemNum = normalizeItemNumber_(it.display.Item_Number || it.data.Item_Number);
-    var foodName = sanitizeText_(unsanitizeFromSheet_(it.data.Food_Name), 120);
+    var baseFoodName = sanitizeText_(unsanitizeFromSheet_(it.data.Food_Name), 120);
+    var variantLabel = sanitizeText_(unsanitizeFromSheet_(it.data.Variant), 20);
+    var foodName = variantLabel ? baseFoodName + ' (' + variantLabel + ')' : baseFoodName;
     var qty = parseInt(it.data.Quantity, 10) || 0;
     var lineTotal = roundCurrency_(it.data.Line_Total);
     var key = itemNum + '::' + foodName;

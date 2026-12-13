@@ -278,4 +278,45 @@ describe('Customer & Kitchen Thermal Receipt Layout Optimization', () => {
     assert.ok(kotReprintHtml.includes('007'));
     assert.ok(decoded.includes('- - - TEAR HERE - - -'));
   });
+
+  it('prints Roll and Mug variant labels cleanly on Customer & Kitchen bills and omits them on non-Shawarma items', () => {
+    const variantOrder = {
+      isReprint: false,
+      order: {
+        billNumber: '025',
+        displayDate: '13-12-2026',
+        displayTime: '12:41 PM',
+        paymentMethod: 'CASH',
+        paymentStatus: 'PAID',
+        grandTotal: 480,
+        items: [
+          { itemNumber: '1', foodName: 'Buddies Shawarma', variant: 'Roll', quantity: 2, unitPrice: 120, lineTotal: 240, cookingInstructions: 'Less spicy' },
+          { itemNumber: '1', foodName: 'Buddies Shawarma', variant: 'Mug', quantity: 1, unitPrice: 160, lineTotal: 160 },
+          { itemNumber: '48', foodName: 'Tree Chicken', variant: '', quantity: 1, unitPrice: 80, lineTotal: 80 }
+        ]
+      },
+      restaurant: baseRestaurant
+    };
+
+    const custText = ps.formatCustomerReceiptText(variantOrder, '58mm');
+    const kotText = ps.formatKitchenReceiptText(variantOrder, '58mm');
+    const escBytes = ps.buildEscPosJobBytes(variantOrder, 'BOTH', { method: 'ANDROID_APP', paperWidth: '58mm', copies: 1 });
+    const audit = inspectEscPosLines(escBytes);
+
+    assert.ok(audit.maxVisualCols <= 32, `Variant receipt exceeded 32 cols: ${audit.maxVisualCols}`);
+    assert.ok(custText.includes('Buddies Shawarma'));
+    assert.ok(custText.includes('(Roll)'));
+    assert.ok(custText.includes('(Mug)'));
+    assert.ok(custText.includes('240.00'));
+    assert.ok(custText.includes('160.00'));
+    assert.ok(custText.includes('Tree Chicken'));
+    assert.equal(custText.includes('Tree Chicken ()'), false);
+
+    assert.ok(kotText.includes('BUDDIES SHAWARMA'));
+    assert.ok(kotText.includes('\nROLL\n'));
+    assert.ok(kotText.includes('\nMUG\n'));
+    assert.ok(kotText.includes('NOTE: LESS SPICY'));
+    assert.ok(kotText.includes('TREE CHICKEN'));
+    assert.ok(kotText.includes('TOTAL QTY                      4'));
+  });
 });

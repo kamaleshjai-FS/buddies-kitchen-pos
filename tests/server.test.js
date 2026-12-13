@@ -524,4 +524,158 @@ describe('The Buddies Kitchen POS — Server Suite', () => {
     const staffLogin = ctx.authenticateStaff('TBK', 'NewStaffPass99');
     assert.equal(staffLogin.session.staff.role, 'STAFF');
   });
+
+  it('migrates Menu 1-19 to Roll/Mug variants 1-10 with backup, enforces variant/missing-price rules, and stores Order_Items.Variant', () => {
+    const { ctx, spreadsheet, adminToken, staffToken } = setupInitializedEnv();
+    const menuSheet = spreadsheet.getSheetByName('Menu');
+    const now = new Date().toISOString();
+
+    // Seed an existing historical order BEFORE migration/Variant population to ensure backward compatibility
+    const oldOrder = ctx.saveOrder(staffToken, {
+      idempotencyKey: 'hist-pre-migration-1',
+      paymentMethod: 'CASH',
+      paymentStatus: 'PAID',
+      items: [{ itemNumber: '21', quantity: 1 }]
+    });
+    assert.equal(oldOrder.order.billNumber, '001');
+
+    // Replace Menu with pre-migration structure (7 legacy columns, items 1-19, 21, 41, 48, 61)
+    menuSheet._rows = [
+      ['Item_Number', 'Food_Name', 'Category', 'Unit_Price', 'Available', 'Active', 'Updated_At'],
+      ['1', 'Buddies Shawarma Roll', 'Shawarma', 120, true, true, now],
+      ['2', 'Zombie Shawarma Roll', 'Shawarma', 120, true, true, now],
+      ['3', 'Bun Shawarma Roll', 'Shawarma', 120, true, true, now],
+      ['4', 'Lays Shawarma Roll', 'Shawarma', 120, true, true, now],
+      ['5', 'Loaded Shawarma Mug', 'Shawarma', 160, true, true, now],
+      ['6', 'Classic Shawarma Roll', 'Shawarma', 100, true, true, now],
+      ['7', 'Tandoori Shawarma Roll', 'Shawarma', 100, true, true, now],
+      ['8', 'Peri Peri Shawarma Roll', 'Shawarma', 100, true, true, now],
+      ['9', 'Mexican Shawarma Roll', 'Shawarma', 100, true, true, now],
+      ['10', 'Schezwan Shawarma Roll', 'Shawarma', 100, true, true, now],
+      ['11', 'Buddies Shawarma Mug', 'Shawarma', 160, true, true, now],
+      ['12', 'Zombie Shawarma Mug', 'Shawarma', 160, true, true, now],
+      ['13', 'Bun Shawarma Mug', 'Shawarma', 160, true, true, now],
+      ['14', 'Lays Shawarma Mug', 'Shawarma', 160, true, true, now],
+      ['15', 'Classic Shawarma Mug', 'Shawarma', 150, true, true, now],
+      ['16', 'Tandoori Shawarma Mug', 'Shawarma', 150, true, true, now],
+      ['17', 'Peri Peri Shawarma Mug', 'Shawarma', 150, true, true, now],
+      ['18', 'Mexican Shawarma Mug', 'Shawarma', 150, true, true, now],
+      ['19', 'Schezwan Shawarma Mug', 'Shawarma', 150, true, true, now],
+      ['21', 'American Smash', 'Burgers', 140, true, true, now],
+      ['41', 'Crispy Chicken Full', 'Crispy & Smoky', 400, true, true, now],
+      ['48', 'Tree Chicken', 'Crispy & Smoky', 80, true, true, now],
+      ['61', 'Green Mint Mojito', 'Mojitos', '', true, true, now]
+    ];
+
+    // Staff cannot trigger migration
+    assert.equal(parseError(() => ctx.migrateMenuToVariantsAdmin(staffToken)).code, 'FORBIDDEN');
+
+    // Admin executes migration
+    const migRes = ctx.migrateMenuToVariantsAdmin(adminToken);
+    assert.equal(migRes.ok, true);
+    assert.ok(migRes.backupSheetName.startsWith('Menu_Backup_'));
+    assert.ok(spreadsheet.getSheetByName(migRes.backupSheetName));
+    assert.equal(migRes.migratedVariantItems.length, 10);
+    assert.equal(migRes.removedRedundantItems.length, 9);
+
+    const menuRes = ctx.getMenu(staffToken);
+    const byNum = Object.fromEntries(menuRes.items.map((it) => [it.itemNumber, it]));
+
+    assert.equal(byNum['1'].foodName, 'Buddies Shawarma');
+    assert.equal(byNum['1'].hasVariants, true);
+    assert.equal(byNum['1'].variants.ROLL.price, 120);
+    assert.equal(byNum['1'].variants.MUG.price, 160);
+
+    assert.equal(byNum['5'].foodName, 'Loaded Shawarma');
+    assert.equal(byNum['5'].variants.ROLL.available, false);
+    assert.equal(byNum['5'].variants.MUG.available, true);
+    assert.equal(byNum['5'].variants.MUG.price, 160);
+
+    assert.equal(byNum['6'].variants.ROLL.price, 100);
+    assert.equal(byNum['6'].variants.MUG.price, 150);
+    assert.equal(byNum['10'].variants.ROLL.price, 100);
+    assert.equal(byNum['10'].variants.MUG.price, 150);
+
+    // 11-19 removed
+    for (let k = 11; k <= 19; k++) {
+      assert.equal(byNum[String(k)], undefined);
+    }
+
+    // Non-variant items preserved accurately
+    assert.equal(byNum['21'].hasVariants, false);
+    assert.equal(byNum['41'].hasVariants, false);
+    assert.equal(byNum['48'].hasVariants, false);
+    assert.equal(byNum['48'].foodName, 'Tree Chicken');
+    assert.equal(byNum['48'].unitPrice, 80);
+    assert.equal(byNum['61'].hasVariants, false);
+    assert.equal(byNum['61'].priceMissing, true);
+    assert.equal(byNum['61'].available, false);
+
+    // Server validation guards
+    assert.equal(
+      parseError(() =>
+        ctx.saveOrder(staffToken, {
+          idempotencyKey: 'err-no-var-1',
+          paymentMethod: 'CASH',
+          paymentStatus: 'PAID',
+          items: [{ itemNumber: '1', quantity: 1 }]
+        })
+      ).code,
+      'VARIANT_REQUIRED'
+    );
+    assert.equal(
+      parseError(() =>
+        ctx.saveOrder(staffToken, {
+          idempotencyKey: 'err-loaded-roll-1',
+          paymentMethod: 'CASH',
+          paymentStatus: 'PAID',
+          items: [{ itemNumber: '5', variant: 'Roll', quantity: 1 }]
+        })
+      ).code,
+      'VARIANT_UNAVAILABLE'
+    );
+    assert.equal(
+      parseError(() =>
+        ctx.saveOrder(staffToken, {
+          idempotencyKey: 'err-mojito-1',
+          paymentMethod: 'CASH',
+          paymentStatus: 'PAID',
+          items: [{ itemNumber: '61', quantity: 1 }]
+        })
+      ).code,
+      'PRICE_NOT_CONFIGURED'
+    );
+
+    // Valid order with Buddies Shawarma Roll x2 (240) + Mug x1 (160) + Tree Chicken x1 (80) = 480
+    const saved = ctx.saveOrder(staffToken, {
+      idempotencyKey: 'var-order-ok-1',
+      paymentMethod: 'UPI',
+      paymentStatus: 'PAID',
+      items: [
+        { itemNumber: '1', variant: 'Roll', quantity: 2, expectedUnitPrice: 120, cookingInstructions: 'Extra spicy' },
+        { itemNumber: '1', variant: 'Mug', quantity: 1, expectedUnitPrice: 160 },
+        { itemNumber: '48', quantity: 1, expectedUnitPrice: 80 }
+      ]
+    });
+    assert.equal(saved.order.billNumber, '002');
+    assert.equal(saved.order.grandTotal, 480);
+    assert.equal(saved.order.items[0].variant, 'Roll');
+    assert.equal(saved.order.items[0].lineTotal, 240);
+    assert.equal(saved.order.items[1].variant, 'Mug');
+    assert.equal(saved.order.items[1].lineTotal, 160);
+    assert.equal(saved.order.items[2].variant, '');
+    assert.equal(saved.order.items[2].lineTotal, 80);
+
+    // Historical pre-migration order still reads cleanly (was seeded at demo #21 = Rs.99 before menu overwrite)
+    const histOld = ctx.getOrderById(staffToken, oldOrder.order.orderId);
+    assert.equal(histOld.order.items[0].variant, '');
+    assert.equal(histOld.order.grandTotal, 99);
+
+    // Sales summary & top selling items reflect both Roll & Mug variants accurately
+    const sales = ctx.getSalesSummary(adminToken, { preset: 'TODAY' });
+    assert.equal(sales.summary.collectedRevenue, 579); // 99 + 480
+    const top = ctx.getTopSellingItems(adminToken, { preset: 'TODAY' });
+    assert.ok(top.items.some((it) => it.foodName === 'Buddies Shawarma (Roll)' && it.quantitySold === 2 && it.salesValue === 240));
+    assert.ok(top.items.some((it) => it.foodName === 'Buddies Shawarma (Mug)' && it.quantitySold === 1 && it.salesValue === 160));
+  });
 });

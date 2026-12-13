@@ -317,6 +317,70 @@
     background-color: #FFFAEB;
   }
 
+  /* Conditional Shawarma Variant Selector */
+  .tbk-variant-box {
+    border: 1px solid var(--tbk-border);
+    background-color: #FDFBF8;
+    border-radius: 8px;
+    padding: 0.55rem 0.65rem;
+  }
+  .tbk-variant-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+  .tbk-variant-btn {
+    min-height: 54px;
+    border: 2px solid var(--tbk-border);
+    background-color: var(--tbk-white);
+    color: var(--tbk-charcoal);
+    border-radius: 8px;
+    padding: 0.45rem 0.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+  }
+  .tbk-variant-btn:hover:not(:disabled) {
+    border-color: var(--tbk-copper);
+    background-color: var(--tbk-ivory);
+  }
+  .tbk-variant-btn.active {
+    border-color: var(--tbk-charcoal);
+    background-color: var(--tbk-charcoal);
+    color: var(--tbk-ivory);
+  }
+  .tbk-variant-btn:disabled {
+    opacity: 0.52;
+    cursor: not-allowed;
+    background-color: #f3f1ed;
+  }
+  .tbk-variant-label {
+    font-size: 0.96rem;
+    font-weight: 700;
+  }
+  .tbk-variant-price {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--tbk-copper);
+  }
+  .tbk-variant-btn.active .tbk-variant-price {
+    color: #FFFFFF;
+  }
+  .tbk-variant-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.1rem 0.45rem;
+    border-radius: 4px;
+    background-color: var(--tbk-ivory);
+    color: var(--tbk-charcoal);
+    border: 1px solid var(--tbk-copper);
+    vertical-align: middle;
+  }
+
   .tbk-chip-strip {
     display: flex;
     flex-wrap: nowrap;
@@ -820,6 +884,12 @@
     font-weight: 800;
     line-height: 1.05;
     flex-shrink: 0;
+  }
+  .tbk-kot-variant-label {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-top: 2px;
   }
   .tbk-kot-note {
     font-weight: 700;

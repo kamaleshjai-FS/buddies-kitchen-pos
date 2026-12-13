@@ -52,6 +52,24 @@
           <span class="text-muted small">Type menu item # to preview food &amp; price</span>
         </div>
 
+        <!-- Conditional Shawarma Roll / Mug Variant Selector (shown only when Has_Variants = TRUE) -->
+        <div id="variantSelectorBox" class="tbk-variant-box mb-2 d-none" aria-label="Select item variant">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span class="small fw-bold text-dark">Select Variant <span class="text-danger">*</span></span>
+            <span class="small text-muted" id="variantItemNameHint"></span>
+          </div>
+          <div class="tbk-variant-grid">
+            <button type="button" id="variantRollBtn" class="tbk-variant-btn" data-variant="ROLL" aria-pressed="false">
+              <span class="tbk-variant-label">Roll</span>
+              <span class="tbk-variant-price" id="variantRollPriceText">Rs.0</span>
+            </button>
+            <button type="button" id="variantMugBtn" class="tbk-variant-btn" data-variant="MUG" aria-pressed="false">
+              <span class="tbk-variant-label">Mug</span>
+              <span class="tbk-variant-price" id="variantMugPriceText">Rs.0</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Compact Cooking Note + 1-line Scrollable Chips -->
         <div class="mb-2">
           <input
@@ -74,7 +92,7 @@
         </div>
 
         <button type="button" id="addItemBtn" class="btn btn-tbk-primary w-100 mt-1" disabled>
-          + Add Item
+          Add to Bill
         </button>
       </div>
     </div>

@@ -17,6 +17,8 @@
     menuRefreshTimer: null,
     clockTimer: null,
     cart: [],
+    selectedVariant: '',
+    _lastLookupItemNum: '',
     customerName: '',
     overallInstructions: '',
     paymentMethod: '',
@@ -689,11 +691,29 @@
     for (var i = 0; i < filtered.length; i++) {
       var item = filtered[i];
       var cls = item.available ? 'tbk-menu-ref-row' : 'tbk-menu-ref-row is-unavailable';
-      var statusBadge = item.hasDuplicateError
-        ? '<span class="badge text-bg-danger">Duplicate #</span>'
-        : item.available
+      var statusBadge;
+      if (item.hasDuplicateError) {
+        statusBadge = '<span class="badge text-bg-danger">Duplicate #</span>';
+      } else if (item.hasVariants && item.variants) {
+        var rVar = item.variants.ROLL;
+        var mVar = item.variants.MUG;
+        if (!item.available) {
+          statusBadge = '<span class="badge text-bg-warning">Unavailable</span>';
+        } else {
+          var parts = [];
+          if (rVar && rVar.available) parts.push('R ' + formatMoney(rVar.price));
+          else if (rVar && rVar.price) parts.push('R Unavail');
+          if (mVar && mVar.available) parts.push('M ' + formatMoney(mVar.price));
+          else if (mVar && mVar.price) parts.push('M Unavail');
+          statusBadge = '<span class="fw-bold small">' + escapeHtml(parts.join(' · ')) + '</span>';
+        }
+      } else if (item.priceMissing) {
+        statusBadge = '<span class="badge text-bg-secondary">Price Not Set</span>';
+      } else {
+        statusBadge = item.available
           ? '<span class="fw-bold">' + escapeHtml(formatMoney(item.unitPrice)) + '</span>'
           : '<span class="badge text-bg-warning">Unavailable</span>';
+      }
 
       html.push(
         '<div class="' + cls + '" data-item-number="' + escapeHtml(item.itemNumber) + '">' +
@@ -717,12 +737,42 @@
     return qty;
   }
 
+  function normalizeVariantKey(v) {
+    var s = String(v || '').trim().toUpperCase();
+    if (s === 'ROLL') return 'ROLL';
+    if (s === 'MUG') return 'MUG';
+    return '';
+  }
+
+  function hideVariantSelectorBox() {
+    var box = document.getElementById('variantSelectorBox');
+    if (box) box.classList.add('d-none');
+    state.selectedVariant = '';
+  }
+
+  function selectVariantOption(variantKey) {
+    var key = normalizeVariantKey(variantKey);
+    var num = normalizeItemNumber(document.getElementById('itemNumberInput').value);
+    var item = state.menuMap[num];
+    if (!item || !item.hasVariants || !item.variants || !item.variants[key] || !item.variants[key].available) {
+      return;
+    }
+    state.selectedVariant = key;
+    updateLookupPreview();
+  }
+
   function updateLookupPreview() {
     var num = normalizeItemNumber(document.getElementById('itemNumberInput').value);
     var card = document.getElementById('itemLookupCard');
     var addBtn = document.getElementById('addItemBtn');
 
+    if (num !== state._lastLookupItemNum) {
+      state.selectedVariant = '';
+      state._lastLookupItemNum = num;
+    }
+
     if (!num) {
+      hideVariantSelectorBox();
       card.className = 'tbk-lookup-card mb-2';
       card.innerHTML = '<span class="text-muted small">Type menu item # to preview food &amp; price</span>';
       addBtn.disabled = true;
@@ -734,6 +784,7 @@
       return normalizeItemNumber(m.itemNumber) === num && m.hasDuplicateError;
     });
     if (dup) {
+      hideVariantSelectorBox();
       card.className = 'tbk-lookup-card invalid mb-2';
       card.innerHTML = '<span class="fw-bold text-danger small">Duplicate Item #' + escapeHtml(num) + ' in Menu sheet. Contact Admin.</span>';
       addBtn.disabled = true;
@@ -742,6 +793,7 @@
 
     var item = state.menuMap[num];
     if (!item) {
+      hideVariantSelectorBox();
       card.className = 'tbk-lookup-card invalid mb-2';
       card.innerHTML = '<span class="fw-bold text-danger small">Item #' + escapeHtml(num) + ' not found on menu.</span>';
       addBtn.disabled = true;
@@ -749,7 +801,122 @@
     }
 
     var qty = getValidatedQtyInput();
+
+    if (item.hasVariants && item.variants) {
+      var box = document.getElementById('variantSelectorBox');
+      var rollBtn = document.getElementById('variantRollBtn');
+      var mugBtn = document.getElementById('variantMugBtn');
+      var rollPriceEl = document.getElementById('variantRollPriceText');
+      var mugPriceEl = document.getElementById('variantMugPriceText');
+      var hintEl = document.getElementById('variantItemNameHint');
+
+      var rollInfo = item.variants.ROLL || { available: false, price: null };
+      var mugInfo = item.variants.MUG || { available: false, price: null };
+
+      if (box) box.classList.remove('d-none');
+      if (hintEl) hintEl.textContent = '#' + item.itemNumber + ' ' + item.foodName;
+
+      if (rollBtn && rollPriceEl) {
+        rollBtn.disabled = !rollInfo.available;
+        rollPriceEl.textContent = rollInfo.available ? formatMoney(rollInfo.price) : 'Unavailable';
+      }
+      if (mugBtn && mugPriceEl) {
+        mugBtn.disabled = !mugInfo.available;
+        mugPriceEl.textContent = mugInfo.available ? formatMoney(mugInfo.price) : 'Unavailable';
+      }
+
+      if (!item.available) {
+        state.selectedVariant = '';
+        if (rollBtn) { rollBtn.classList.remove('active'); rollBtn.setAttribute('aria-pressed', 'false'); }
+        if (mugBtn) { mugBtn.classList.remove('active'); mugBtn.setAttribute('aria-pressed', 'false'); }
+        card.className = 'tbk-lookup-card unavailable mb-2';
+        card.innerHTML =
+          '<div class="d-flex justify-content-between align-items-center w-100 gap-2">' +
+          '<div><div class="fw-bold small">' + escapeHtml(item.foodName) + '</div>' +
+          '<div class="small text-warning fw-semibold">Currently Unavailable</div></div>' +
+          '</div>';
+        addBtn.disabled = true;
+        return null;
+      }
+
+      // Auto-select Mug when Roll is unavailable (e.g. #5 Loaded Shawarma), or single available option
+      if (!state.selectedVariant) {
+        if (rollInfo.available && !mugInfo.available) {
+          state.selectedVariant = 'ROLL';
+        } else if (!rollInfo.available && mugInfo.available) {
+          state.selectedVariant = 'MUG';
+        }
+      } else if (state.selectedVariant === 'ROLL' && !rollInfo.available) {
+        state.selectedVariant = mugInfo.available ? 'MUG' : '';
+      } else if (state.selectedVariant === 'MUG' && !mugInfo.available) {
+        state.selectedVariant = rollInfo.available ? 'ROLL' : '';
+      }
+
+      if (rollBtn) {
+        var rActive = state.selectedVariant === 'ROLL';
+        rollBtn.classList.toggle('active', rActive);
+        rollBtn.setAttribute('aria-pressed', rActive ? 'true' : 'false');
+      }
+      if (mugBtn) {
+        var mActive = state.selectedVariant === 'MUG';
+        mugBtn.classList.toggle('active', mActive);
+        mugBtn.setAttribute('aria-pressed', mActive ? 'true' : 'false');
+      }
+
+      if (!state.selectedVariant) {
+        card.className = 'tbk-lookup-card mb-2';
+        card.innerHTML =
+          '<div class="d-flex justify-content-between align-items-center w-100 gap-2">' +
+          '<div class="min-w-0">' +
+          '<div class="fw-bold text-dark text-truncate">#' + escapeHtml(item.itemNumber) + ' ' + escapeHtml(item.foodName) + '</div>' +
+          '<div class="small text-warning-emphasis fw-semibold">Choose Roll or Mug option below</div>' +
+          '</div>' +
+          '<div class="small fw-semibold text-muted">Select Variant</div>' +
+          '</div>';
+        addBtn.disabled = true;
+        return { item: item, ready: false, needsVariant: true };
+      }
+
+      var chosen = item.variants[state.selectedVariant];
+      var variantLabel = state.selectedVariant === 'ROLL' ? 'Roll' : 'Mug';
+      var variantTotal = chosen.price * qty;
+
+      card.className = 'tbk-lookup-card valid mb-2';
+      card.innerHTML =
+        '<div class="d-flex justify-content-between align-items-center w-100 gap-2">' +
+        '<div class="min-w-0">' +
+        '<div class="fw-bold text-dark text-truncate">#' + escapeHtml(item.itemNumber) + ' ' + escapeHtml(item.foodName) + ' <span class="tbk-variant-badge">' + escapeHtml(variantLabel) + '</span></div>' +
+        '<div class="small text-success fw-semibold">' + escapeHtml(formatMoney(chosen.price)) + ' × ' + qty + '</div>' +
+        '</div>' +
+        '<div class="text-end flex-shrink-0">' +
+        '<div class="fw-bold fs-5 text-dark">' + escapeHtml(formatMoney(variantTotal)) + '</div>' +
+        '</div>' +
+        '</div>';
+      addBtn.disabled = false;
+      return {
+        item: item,
+        variant: variantLabel,
+        variantKey: state.selectedVariant,
+        unitPrice: chosen.price,
+        ready: true
+      };
+    }
+
+    // Standard non-variant item workflow (no Roll/Mug controls shown)
+    hideVariantSelectorBox();
     var lineTotal = item.unitPrice * qty;
+
+    if (item.priceMissing) {
+      card.className = 'tbk-lookup-card unavailable mb-2';
+      card.innerHTML =
+        '<div class="d-flex justify-content-between align-items-center w-100 gap-2">' +
+        '<div><div class="fw-bold small">#' + escapeHtml(item.itemNumber) + ' ' + escapeHtml(item.foodName) + '</div>' +
+        '<div class="small text-danger fw-semibold">Price not configured — cannot be billed</div></div>' +
+        '<div class="badge text-bg-secondary">Price Missing</div>' +
+        '</div>';
+      addBtn.disabled = true;
+      return null;
+    }
 
     if (!item.available) {
       card.className = 'tbk-lookup-card unavailable mb-2';
@@ -775,7 +942,13 @@
       '</div>' +
       '</div>';
     addBtn.disabled = false;
-    return item;
+    return {
+      item: item,
+      variant: '',
+      variantKey: '',
+      unitPrice: item.unitPrice,
+      ready: true
+    };
   }
 
   function focusItemNumberInput() {
@@ -835,6 +1008,8 @@
 
   function clearDraftCartAndResetForm() {
     state.cart = [];
+    state.selectedVariant = '';
+    state._lastLookupItemNum = '';
     state.customerName = '';
     state.overallInstructions = '';
     state.paymentMethod = '';
@@ -857,21 +1032,30 @@
   }
 
   function addCurrentItemToCart() {
-    var item = updateLookupPreview();
-    if (!item) return;
+    var sel = updateLookupPreview();
+    if (!sel || !sel.ready || !sel.item) {
+      if (sel && sel.needsVariant) {
+        showToast('Please select Roll or Mug variant first.', 'warning');
+      }
+      return;
+    }
 
+    var item = sel.item;
+    var variantLabel = sel.variant || '';
+    var unitPrice = sel.unitPrice;
     var qty = getValidatedQtyInput();
     var note = normalizeNote(document.getElementById('itemInstructionsInput').value);
 
-    // Merge if same itemNumber and identical cookingInstructions
+    // Merge only if itemNumber, selected variant, AND cookingInstructions all match
     var merged = false;
     for (var i = 0; i < state.cart.length; i++) {
       if (
         normalizeItemNumber(state.cart[i].itemNumber) === normalizeItemNumber(item.itemNumber) &&
+        String(state.cart[i].variant || '') === variantLabel &&
         normalizeNote(state.cart[i].cookingInstructions) === note
       ) {
         state.cart[i].quantity = Math.min(state.cart[i].quantity + qty, 999);
-        state.cart[i].unitPrice = item.unitPrice;
+        state.cart[i].unitPrice = unitPrice;
         state.cart[i].foodName = item.foodName;
         merged = true;
         break;
@@ -882,7 +1066,8 @@
       state.cart.push({
         itemNumber: item.itemNumber,
         foodName: item.foodName,
-        unitPrice: item.unitPrice,
+        variant: variantLabel,
+        unitPrice: unitPrice,
         quantity: qty,
         cookingInstructions: note
       });
@@ -891,7 +1076,9 @@
     // Reset idempotency key because cart content changed
     state.pendingIdempotencyKey = '';
 
-    // Reset item inputs for fast next entry
+    // Reset item inputs and variant selection for fast next entry
+    state.selectedVariant = '';
+    state._lastLookupItemNum = '';
     document.getElementById('itemNumberInput').value = '';
     document.getElementById('itemQtyInput').value = '1';
     document.getElementById('itemInstructionsInput').value = '';
@@ -944,11 +1131,14 @@
           ? '<div class="small fw-semibold text-warning-emphasis mt-1">Note: ' + escapeHtml(line.cookingInstructions) + '</div>'
           : '';
 
+        var variantBadgeHtml = line.variant
+          ? ' <span class="tbk-variant-badge">' + escapeHtml(line.variant) + '</span>'
+          : '';
         rowsHtml.push(
           '<div class="tbk-cart-line">' +
           '<div class="d-flex justify-content-between align-items-start gap-2">' +
           '<div>' +
-          '<div class="fw-bold"><span class="tbk-num-badge me-1">' + escapeHtml(line.itemNumber) + '</span> ' + escapeHtml(line.foodName) + '</div>' +
+          '<div class="fw-bold"><span class="tbk-num-badge me-1">' + escapeHtml(line.itemNumber) + '</span> ' + escapeHtml(line.foodName) + variantBadgeHtml + '</div>' +
           '<div class="small text-muted">' + escapeHtml(formatMoney(line.unitPrice)) + ' each</div>' +
           noteHtml +
           '</div>' +
@@ -1098,6 +1288,7 @@
       items: state.cart.map(function (c) {
         return {
           itemNumber: c.itemNumber,
+          variant: c.variant || '',
           quantity: c.quantity,
           expectedUnitPrice: c.unitPrice,
           cookingInstructions: c.cookingInstructions
@@ -1149,7 +1340,14 @@
             // Update cart line prices so UI reflects new prices when confirmed
             for (var i = 0; i < state.cart.length; i++) {
               var fresh = state.menuMap[normalizeItemNumber(state.cart[i].itemNumber)];
-              if (fresh) state.cart[i].unitPrice = fresh.unitPrice;
+              if (fresh) {
+                var vKey = normalizeVariantKey(state.cart[i].variant);
+                if (fresh.hasVariants && fresh.variants && vKey && fresh.variants[vKey] && fresh.variants[vKey].price) {
+                  state.cart[i].unitPrice = fresh.variants[vKey].price;
+                } else {
+                  state.cart[i].unitPrice = fresh.unitPrice;
+                }
+              }
             }
             renderCart();
           }
@@ -1480,7 +1678,7 @@
         return (
           '<tr>' +
           '<td><span class="tbk-num-badge">' + escapeHtml(it.itemNumber) + '</span></td>' +
-          '<td>' + escapeHtml(it.foodName) + (it.cookingInstructions ? '<div class="small text-muted">Note: ' + escapeHtml(it.cookingInstructions) + '</div>' : '') + '</td>' +
+          '<td>' + escapeHtml(it.foodName) + (it.variant ? ' <span class="tbk-variant-badge">' + escapeHtml(it.variant) + '</span>' : '') + (it.cookingInstructions ? '<div class="small text-muted">Note: ' + escapeHtml(it.cookingInstructions) + '</div>' : '') + '</td>' +
           '<td class="text-center">' + it.quantity + '</td>' +
           '<td class="text-end">' + escapeHtml(formatMoney(it.unitPrice)) + '</td>' +
           '<td class="text-end fw-bold">' + escapeHtml(formatMoney(it.lineTotal)) + '</td>' +
@@ -2011,13 +2209,31 @@
     itemNumEl.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
         e.preventDefault();
-        var item = updateLookupPreview();
-        if (item) {
+        var sel = updateLookupPreview();
+        if (sel && sel.needsVariant) {
+          var rBtn = document.getElementById('variantRollBtn');
+          var mBtn = document.getElementById('variantMugBtn');
+          if (rBtn && !rBtn.disabled) rBtn.focus();
+          else if (mBtn && !mBtn.disabled) mBtn.focus();
+        } else if (sel && sel.ready) {
           qtyEl.focus();
           qtyEl.select();
         }
       }
     });
+
+    var rollVariantBtn = document.getElementById('variantRollBtn');
+    var mugVariantBtn = document.getElementById('variantMugBtn');
+    if (rollVariantBtn) {
+      rollVariantBtn.addEventListener('click', function () {
+        selectVariantOption('ROLL');
+      });
+    }
+    if (mugVariantBtn) {
+      mugVariantBtn.addEventListener('click', function () {
+        selectVariantOption('MUG');
+      });
+    }
 
     qtyEl.addEventListener('input', updateLookupPreview);
     qtyEl.addEventListener('keydown', function (e) {
@@ -2065,9 +2281,16 @@
       if (!row || row.classList.contains('is-unavailable')) return;
       itemNumEl.value = row.getAttribute('data-item-number');
       qtyEl.value = '1';
-      updateLookupPreview();
-      qtyEl.focus();
-      qtyEl.select();
+      var sel = updateLookupPreview();
+      if (sel && sel.needsVariant) {
+        var rBtn = document.getElementById('variantRollBtn');
+        var mBtn = document.getElementById('variantMugBtn');
+        if (rBtn && !rBtn.disabled) rBtn.focus();
+        else if (mBtn && !mBtn.disabled) mBtn.focus();
+      } else {
+        qtyEl.focus();
+        qtyEl.select();
+      }
     });
 
     document.getElementById('customerNameInput').addEventListener('input', function (e) {
@@ -2117,7 +2340,8 @@
         var line = state.cart[idx4];
         if (!line) return;
         state.editingCartIndex = idx4;
-        document.getElementById('editCartItemTitle').textContent = '#' + line.itemNumber + ' ' + line.foodName;
+        document.getElementById('editCartItemTitle').textContent =
+          '#' + line.itemNumber + ' ' + line.foodName + (line.variant ? ' (' + line.variant + ')' : '');
         document.getElementById('editCartItemQty').value = String(line.quantity);
         document.getElementById('editCartItemNote').value = line.cookingInstructions || '';
         var m = getModalInstance('editCartItemModal');

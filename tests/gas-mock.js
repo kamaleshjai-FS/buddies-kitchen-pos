@@ -131,6 +131,11 @@ class MockSheet {
   }
 
   getProtections() { return []; }
+  deleteRow(rowNum) {
+    if (rowNum >= 1 && rowNum <= this._rows.length) {
+      this._rows.splice(rowNum - 1, 1);
+    }
+  }
   protect() {
     return {
       setDescription() { return this; },

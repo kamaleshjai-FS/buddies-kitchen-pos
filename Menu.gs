@@ -3,9 +3,20 @@
  * Menu loading, lookup indexing, and validation against Google Sheets.
  */
 
+function parseOptionalPositivePrice_(rawVal) {
+  if (rawVal === '' || rawVal === null || rawVal === undefined) return null;
+  var cleaned = typeof rawVal === 'string'
+    ? rawVal.replace(/Rs\.?|₹|,/gi, '').trim()
+    : rawVal;
+  if (cleaned === '') return null;
+  var num = Number(cleaned);
+  if (!isFinite(num) || num <= 0) return null;
+  return roundCurrency_(num);
+}
+
 /**
  * Loads active menu items from Google Sheets without exposing server secrets.
- * Validates duplicate item numbers, missing names, and invalid prices.
+ * Validates duplicate item numbers, missing names, missing/invalid prices, and Roll/Mug variants.
  */
 function loadValidatedMenuInternal_() {
   var table = readSheetRows_(TBK_CONSTANTS.SHEETS.MENU, true);
@@ -23,55 +34,91 @@ function loadValidatedMenuInternal_() {
     var itemNumber = normalizeItemNumber_(rawNum);
     var foodName = sanitizeText_(unsanitizeFromSheet_(row.data.Food_Name), 120);
     var category = sanitizeText_(unsanitizeFromSheet_(row.data.Category), 60) || 'General';
-    var priceRaw = row.data.Unit_Price;
-    var priceNormalized = typeof priceRaw === 'string'
-      ? priceRaw.replace(/Rs\.?|₹|,/gi, '').trim()
-      : priceRaw;
-    var unitPrice = Number(priceNormalized);
+    var hasVariants = parseBoolean_(row.data.Has_Variants);
+
     // Treat blank Available/Active cells (when owner types a new row manually) as TRUE;
     // explicit FALSE / NO / 0 disables availability or visibility.
     var availRaw = row.data.Available;
     var activeRaw = row.data.Active;
-    var available = availRaw === '' || availRaw === null || availRaw === undefined ? true : parseBoolean_(availRaw);
+    var baseAvailable = availRaw === '' || availRaw === null || availRaw === undefined ? true : parseBoolean_(availRaw);
     var active = activeRaw === '' || activeRaw === null || activeRaw === undefined ? true : parseBoolean_(activeRaw);
 
     if (!itemNumber) {
-      warnings.push('Row ' + row.rowNumber + ': Missing Item_Number.');
+      // Ignore blank template/checkbox rows (e.g. pre-formatted E38:F500 booleans) cleanly
+      if (foodName || (row.data.Unit_Price !== '' && row.data.Unit_Price !== null && row.data.Unit_Price !== undefined)) {
+        warnings.push('Row ' + row.rowNumber + ': Missing Item_Number.');
+      }
       continue;
     }
     if (!foodName) {
       warnings.push('Item #' + itemNumber + ' (row ' + row.rowNumber + '): Missing Food_Name.');
       continue;
     }
-    if (priceNormalized === '' || priceNormalized === null || !isFinite(unitPrice) || unitPrice < 0) {
-      warnings.push('Item #' + itemNumber + ' (' + foodName + '): Invalid Unit_Price.');
-      continue;
-    }
-
-    if (active) {
-      if (seenNumbers[itemNumber]) {
-        duplicateNumbers[itemNumber] = true;
-        warnings.push('Duplicate active Item_Number "' + itemNumber + '" detected in Menu sheet.');
-      } else {
-        seenNumbers[itemNumber] = true;
-      }
-    }
 
     if (!active) {
       continue;
     }
 
-    var itemObj = {
-      itemNumber: itemNumber,
-      foodName: foodName,
-      category: category,
-      unitPrice: roundCurrency_(unitPrice),
-      available: available,
-      active: active,
-      updatedAt: toIsoStringSafe_(row.data.Updated_At),
-      hasDuplicateError: false
-    };
-    items.push(itemObj);
+    if (seenNumbers[itemNumber]) {
+      duplicateNumbers[itemNumber] = true;
+      warnings.push('Duplicate active Item_Number "' + itemNumber + '" detected in Menu sheet.');
+    } else {
+      seenNumbers[itemNumber] = true;
+    }
+
+    if (hasVariants) {
+      var rollPrice = parseOptionalPositivePrice_(row.data.Roll_Price);
+      var mugPrice = parseOptionalPositivePrice_(row.data.Mug_Price);
+      var rollAvailable = Boolean(baseAvailable && rollPrice !== null && rollPrice > 0);
+      var mugAvailable = Boolean(baseAvailable && mugPrice !== null && mugPrice > 0);
+      var anyVariantAvailable = rollAvailable || mugAvailable;
+      var fallbackPrice = rollPrice !== null ? rollPrice : (mugPrice !== null ? mugPrice : 0);
+
+      if (rollPrice === null && mugPrice === null) {
+        warnings.push('Item #' + itemNumber + ' (' + foodName + '): Missing Roll_Price and Mug_Price.');
+      }
+
+      items.push({
+        itemNumber: itemNumber,
+        foodName: foodName,
+        category: category,
+        hasVariants: true,
+        rollPrice: rollPrice,
+        mugPrice: mugPrice,
+        variants: {
+          ROLL: { key: 'ROLL', label: 'Roll', price: rollPrice, available: rollAvailable },
+          MUG:  { key: 'MUG',  label: 'Mug',  price: mugPrice,  available: mugAvailable }
+        },
+        unitPrice: fallbackPrice,
+        priceMissing: rollPrice === null && mugPrice === null,
+        available: anyVariantAvailable,
+        active: active,
+        updatedAt: toIsoStringSafe_(row.data.Updated_At),
+        hasDuplicateError: false
+      });
+    } else {
+      var unitPrice = parseOptionalPositivePrice_(row.data.Unit_Price);
+      var priceMissing = unitPrice === null;
+      if (priceMissing) {
+        warnings.push('Item #' + itemNumber + ' (' + foodName + '): Price not configured.');
+      }
+
+      items.push({
+        itemNumber: itemNumber,
+        foodName: foodName,
+        category: category,
+        hasVariants: false,
+        rollPrice: null,
+        mugPrice: null,
+        variants: null,
+        unitPrice: priceMissing ? 0 : unitPrice,
+        priceMissing: priceMissing,
+        available: baseAvailable && !priceMissing,
+        active: active,
+        updatedAt: toIsoStringSafe_(row.data.Updated_At),
+        hasDuplicateError: false
+      });
+    }
   }
 
   // Flag duplicates so neither staff nor server silently bills an ambiguous number
@@ -80,6 +127,10 @@ function loadValidatedMenuInternal_() {
     if (duplicateNumbers[it.itemNumber]) {
       it.hasDuplicateError = true;
       it.available = false;
+      if (it.variants) {
+        it.variants.ROLL.available = false;
+        it.variants.MUG.available = false;
+      }
     } else {
       itemMap[it.itemNumber] = it;
     }

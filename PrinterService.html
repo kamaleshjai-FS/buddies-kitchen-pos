@@ -382,6 +382,12 @@
   /**
    * Formats Customer Receipt as fixed-width thermal plain text (32 cols for 58mm, 48 cols for 80mm).
    */
+  function buildDisplayItemName(item) {
+    var base = sanitizeAscii(item && item.foodName ? item.foodName : '');
+    var v = sanitizeAscii(item && item.variant ? item.variant : '');
+    return v ? base + ' (' + v + ')' : base;
+  }
+
   function formatCustomerReceiptText(receiptData, paperWidth) {
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
@@ -432,13 +438,14 @@
     (o.items || []).forEach(function (it) {
       var qtyStr = padLeft(String(it.quantity || 0), cols.qtyWidth);
       var amtStr = padLeft(formatDecimal(it.lineTotal), cols.amtWidth);
+      var dispName = buildDisplayItemName(it);
       if (cols.useTwoLineMode) {
-        wrapText(it.foodName || '', width).forEach(function (ln) {
+        wrapText(dispName, width).forEach(function (ln) {
           lines.push(ln);
         });
         lines.push(twoColLine('', qtyStr + spaces(cols.gapAfterQty) + amtStr, width));
       } else {
-        var wrappedName = wrapText(it.foodName || '', cols.nameWidth);
+        var wrappedName = wrapText(dispName, cols.nameWidth);
         lines.push(
           padRight(wrappedName[0], cols.nameWidth) +
           spaces(cols.gapBeforeQty) +
@@ -512,6 +519,9 @@
         ? twoColLine('QTY', layout.qtyStr, width)
         : twoColLine(layout.qtyLineText, layout.qtyStr, width);
       lines.push(qtyDisplay);
+      if (it.variant) {
+        lines.push(sanitizeAscii(it.variant).toUpperCase());
+      }
 
       var noteParts = splitInstructionParts(it.cookingInstructions);
       for (var n = 0; n < noteParts.length; n++) {
@@ -551,9 +561,10 @@
 
     var itemsRows = (o.items || [])
       .map(function (it) {
+        var dispName = escapeHtml(it.foodName) + (it.variant ? ' (' + escapeHtml(it.variant) + ')' : '');
         return (
           '<tr>' +
-          '<td class="tbk-col-cust-item">' + escapeHtml(it.foodName) + '</td>' +
+          '<td class="tbk-col-cust-item">' + dispName + '</td>' +
           '<td class="tbk-col-cust-qty">' + escapeHtml(it.quantity) + '</td>' +
           '<td class="tbk-col-cust-amt">' + escapeHtml(formatDecimal(it.lineTotal)) + '</td>' +
           '</tr>'
@@ -633,6 +644,10 @@
           })
           .join('');
 
+        var variantLineHtml = it.variant
+          ? '<div class="tbk-kot-variant-label">' + escapeHtml(sanitizeAscii(it.variant).toUpperCase()) + '</div>'
+          : '';
+
         return (
           '<div class="tbk-kot-item-block">' +
           '<div class="tbk-kot-item-no">ITEM #' + escapeHtml(it.itemNumber || '') + '</div>' +
@@ -640,6 +655,7 @@
           '<span class="tbk-kot-food-name">' + escapeHtml(sanitizeAscii(it.foodName || '').toUpperCase()) + '</span>' +
           '<span class="tbk-kot-qty-big">' + escapeHtml(it.quantity || 0) + '</span>' +
           '</div>' +
+          variantLineHtml +
           notesHtml +
           '</div>'
         );
@@ -809,15 +825,16 @@
     (o.items || []).forEach(function (it) {
       var qtyStr = padLeft(String(it.quantity || 0), cols.qtyWidth);
       var amtStr = padLeft(formatDecimal(it.lineTotal), cols.amtWidth);
+      var dispName = buildDisplayItemName(it);
       if (cols.useTwoLineMode) {
-        wrapText(it.foodName || '', width).forEach(function (ln) {
+        wrapText(dispName, width).forEach(function (ln) {
           pushLine(arr, ln);
         });
         pushEscBold(arr, true);
         pushLine(arr, twoColLine('', qtyStr + spaces(cols.gapAfterQty) + amtStr, width));
         pushEscBold(arr, false);
       } else {
-        var wrappedName = wrapText(it.foodName || '', cols.nameWidth);
+        var wrappedName = wrapText(dispName, cols.nameWidth);
         pushRawPaddedBytes(arr, padRight(wrappedName[0], cols.nameWidth) + spaces(cols.gapBeforeQty));
         pushEscBold(arr, true);
         pushRawPaddedBytes(arr, qtyStr);
@@ -925,6 +942,12 @@
       pushEscSize(arr, 2, 2);
       pushLine(arr, layout.qtyStr);
       pushEscResetStyle(arr);
+
+      if (it.variant) {
+        pushEscBold(arr, true);
+        pushLine(arr, sanitizeAscii(it.variant).toUpperCase());
+        pushEscBold(arr, false);
+      }
 
       var noteParts = splitInstructionParts(it.cookingInstructions);
       if (noteParts.length > 0) {

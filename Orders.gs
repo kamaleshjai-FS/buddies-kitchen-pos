@@ -4,6 +4,19 @@
  * partial-failure recovery, bill history search/pagination, and admin cancellation.
  */
 
+function normalizeOrderVariant_(rawVariant) {
+  var v = String(rawVariant || '').trim().toUpperCase();
+  if (v === 'ROLL') return 'ROLL';
+  if (v === 'MUG') return 'MUG';
+  return '';
+}
+
+function formatVariantLabel_(normalizedVariant) {
+  if (normalizedVariant === 'ROLL') return 'Roll';
+  if (normalizedVariant === 'MUG') return 'Mug';
+  return '';
+}
+
 /**
  * Validates order payload against live Menu sheet and calculates authoritative totals on the server.
  */
@@ -44,6 +57,7 @@ function validateOrderInternal_(orderInput) {
     var line = rawItems[i] || {};
     var itemNumber = normalizeItemNumber_(line.itemNumber);
     var qty = parseInt(line.quantity, 10);
+    var variantKey = normalizeOrderVariant_(line.variant);
     var instructions = sanitizeText_(line.cookingInstructions, TBK_CONSTANTS.MAX_INSTRUCTION_LEN);
 
     if (!itemNumber) {
@@ -61,31 +75,59 @@ function validateOrderInternal_(orderInput) {
     if (!menuItem) {
       throwAppError_('ITEM_NOT_FOUND', 'Item #' + itemNumber + ' is not in the active menu.', false);
     }
-    if (!menuItem.available) {
-      throwAppError_('ITEM_UNAVAILABLE', menuItem.foodName + ' (#' + itemNumber + ') is currently unavailable.', false);
+
+    var effectiveUnitPrice = 0;
+    var variantLabel = '';
+
+    if (menuItem.hasVariants) {
+      if (!variantKey) {
+        throwAppError_('VARIANT_REQUIRED', 'Please select Roll or Mug variant for ' + menuItem.foodName + ' (#' + itemNumber + ').', false);
+      }
+      var variantInfo = menuItem.variants ? menuItem.variants[variantKey] : null;
+      variantLabel = formatVariantLabel_(variantKey);
+      if (!variantInfo || variantInfo.price === null || variantInfo.price <= 0) {
+        throwAppError_('VARIANT_UNAVAILABLE', menuItem.foodName + ' (' + variantLabel + ') is not available.', false);
+      }
+      if (!variantInfo.available) {
+        throwAppError_('ITEM_UNAVAILABLE', menuItem.foodName + ' (' + variantLabel + ') is currently unavailable.', false);
+      }
+      effectiveUnitPrice = roundCurrency_(variantInfo.price);
+    } else {
+      if (variantKey) {
+        throwAppError_('INVALID_VARIANT', 'Item #' + itemNumber + ' (' + menuItem.foodName + ') does not support Roll/Mug variants.', false);
+      }
+      if (menuItem.priceMissing || menuItem.unitPrice <= 0) {
+        throwAppError_('PRICE_NOT_CONFIGURED', menuItem.foodName + ' (#' + itemNumber + ') cannot be billed until its price is configured.', false);
+      }
+      if (!menuItem.available) {
+        throwAppError_('ITEM_UNAVAILABLE', menuItem.foodName + ' (#' + itemNumber + ') is currently unavailable.', false);
+      }
+      effectiveUnitPrice = roundCurrency_(menuItem.unitPrice);
     }
 
     if (line.expectedUnitPrice !== undefined && line.expectedUnitPrice !== null && line.expectedUnitPrice !== '') {
       var expectedPrice = roundCurrency_(line.expectedUnitPrice);
-      if (expectedPrice !== menuItem.unitPrice) {
+      if (expectedPrice !== effectiveUnitPrice) {
         priceChanges.push({
           itemNumber: itemNumber,
-          foodName: menuItem.foodName,
+          foodName: variantLabel ? menuItem.foodName + ' (' + variantLabel + ')' : menuItem.foodName,
+          variant: variantLabel,
           previousPrice: expectedPrice,
-          currentPrice: menuItem.unitPrice
+          currentPrice: effectiveUnitPrice
         });
       }
     }
 
-    var lineTotal = roundCurrency_(menuItem.unitPrice * qty);
+    var lineTotal = roundCurrency_(effectiveUnitPrice * qty);
     totalItems += qty;
     subtotal = roundCurrency_(subtotal + lineTotal);
 
     validatedItems.push({
       itemNumber: itemNumber,
       foodName: menuItem.foodName,
+      variant: variantLabel,
       quantity: qty,
-      unitPrice: menuItem.unitPrice,
+      unitPrice: effectiveUnitPrice,
       lineTotal: lineTotal,
       cookingInstructions: instructions
     });
@@ -356,9 +398,8 @@ function saveOrder(token, orderInput) {
 
     // 4. Write Order_Items rows in one batch
     var itemsSheet = getSheetOrThrow_(TBK_CONSTANTS.SHEETS.ORDER_ITEMS);
-    var itemsHeaders = typeof TBK_SHEET_SCHEMAS !== 'undefined' && TBK_SHEET_SCHEMAS.Order_Items
-      ? TBK_SHEET_SCHEMAS.Order_Items
-      : getHeaderMap_(itemsSheet).headers;
+    ensureSheetHeaders_(itemsSheet, TBK_SHEET_SCHEMAS.Order_Items);
+    var itemsHeaders = getHeaderMap_(itemsSheet).headers;
     var itemRowsToAppend = [];
     var dtoItems = [];
     for (var j = 0; j < validated.items.length; j++) {
@@ -375,13 +416,15 @@ function saveOrder(token, orderInput) {
         Unit_Price: item.unitPrice,
         Line_Total: item.lineTotal,
         Cooking_Instructions: sanitizeForSheet_(item.cookingInstructions, TBK_CONSTANTS.MAX_INSTRUCTION_LEN),
-        Created_At: nowIso
+        Created_At: nowIso,
+        Variant: sanitizeForSheet_(item.variant || '', 20)
       };
       itemRowsToAppend.push(buildRowArray_(itemsHeaders, itemRec));
       dtoItems.push({
         orderItemId: orderItemId,
         itemNumber: item.itemNumber,
         foodName: item.foodName,
+        variant: item.variant || '',
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
@@ -492,7 +535,8 @@ function recoverPendingOrderRowLocked_(orderRow, itemsTable, validated, settings
           Unit_Price: item.unitPrice,
           Line_Total: item.lineTotal,
           Cooking_Instructions: sanitizeForSheet_(item.cookingInstructions, TBK_CONSTANTS.MAX_INSTRUCTION_LEN),
-          Created_At: nowIso
+          Created_At: nowIso,
+          Variant: sanitizeForSheet_(item.variant || '', 20)
         })
       );
     }
@@ -534,6 +578,7 @@ function findItemsForOrder_(itemRows, orderId) {
         orderItemId: normalizeItemNumber_(disp.Order_Item_ID || d.Order_Item_ID),
         itemNumber: normalizeItemNumber_(disp.Item_Number || d.Item_Number),
         foodName: sanitizeText_(unsanitizeFromSheet_(d.Food_Name), 120),
+        variant: sanitizeText_(unsanitizeFromSheet_(d.Variant), 20),
         quantity: parseInt(d.Quantity, 10) || 0,
         unitPrice: roundCurrency_(d.Unit_Price),
         lineTotal: roundCurrency_(d.Line_Total),

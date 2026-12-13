@@ -521,6 +521,7 @@ function computeOrderPayloadHash_(orderInput) {
     var it = items[i] || {};
     normalizedItems.push({
       itemNumber: normalizeItemNumber_(it.itemNumber),
+      variant: String(it.variant || '').trim().toUpperCase(),
       quantity: parseInt(it.quantity, 10) || 0,
       cookingInstructions: sanitizeText_(it.cookingInstructions, TBK_CONSTANTS.MAX_INSTRUCTION_LEN)
     });

@@ -262,7 +262,7 @@ describe('PWA Manifest, Icons, Service Worker & Offline E2E', () => {
         `);
 
       await cdp.send('Page.navigate', { url: baseUrl });
-      await waitFor("document.getElementById('staffLoginForm') && !document.getElementById('staffLoginForm').classList.contains('d-none')", 'login form');
+      await waitFor("Boolean(window.TBKPosApp) && document.getElementById('staffLoginForm') && !document.getElementById('staffLoginForm').classList.contains('d-none')", 'login form');
 
       // 1. Verify manifest link + SW active controller after reload
       await cdp.evaluate(`
@@ -271,7 +271,7 @@ describe('PWA Manifest, Icons, Service Worker & Offline E2E', () => {
       `);
       // Reload once so SW controls the client window
       await cdp.send('Page.reload', { ignoreCache: false });
-      await waitFor("document.getElementById('staffLoginForm') && !document.getElementById('staffLoginForm').classList.contains('d-none') && Boolean(navigator.serviceWorker.controller)", 'SW controller');
+      await waitFor("Boolean(window.TBKPosApp) && document.getElementById('staffLoginForm') && !document.getElementById('staffLoginForm').classList.contains('d-none') && Boolean(navigator.serviceWorker.controller)", 'SW controller');
 
       const swStatus = await cdp.evaluate(`return {
         hasController: Boolean(navigator.serviceWorker.controller),

@@ -121,18 +121,22 @@ POS/
 
 ## Menu Management Instructions
 
-1. Open the **`Menu`** sheet in Google Sheets.
-2. Replace or edit the 6 demonstration items (`21`–`41`) with your restaurant's actual printed menu items.
-3. Keep `Item_Number` unique (plain text formatting preserves leading zeros such as `05`).
-4. Set `Available` to `FALSE` when a dish is sold out, or `Active` to `FALSE` to retire an item.
-5. In the POS, click **Refresh Menu** (or wait for the configurable auto-refresh interval) to pull updates. If a price changes mid-order, the POS alerts the cashier and requires explicit confirmation before saving.
+1. Open the **`Menu`** sheet in Google Sheets (`Item_Number`, `Food_Name`, `Category`, `Unit_Price`, `Available`, `Active`, `Updated_At`, `Has_Variants`, `Roll_Price`, `Mug_Price`).
+2. Items `1`–`10` (Shawarma) use **`Has_Variants = TRUE`** with **`Roll_Price`** and **`Mug_Price`** columns. For **Loaded Shawarma (`#5`)**, keep `Roll_Price` blank so only **Mug (`₹160`)** can be billed.
+3. All other items (`21`–`31`, `41`–`51`, `61`–`64`, etc.) use **`Has_Variants = FALSE`** and bill using **`Unit_Price`**. Unpriced items (e.g., blank `Unit_Price`) are marked unconfigured and blocked from billing until a price is added.
+4. Keep `Item_Number` unique (plain text formatting preserves leading zeros such as `05`).
+5. Set `Available` to `FALSE` when a dish is sold out, or `Active` to `FALSE` to retire an item.
+6. In the POS, click **Refresh** (or wait for auto-refresh) to pull updates. If a price changes mid-order, the POS alerts the cashier and requires explicit confirmation before saving.
+7. **Legacy Shawarma Migration**: Running `migrateMenuToVariants()` in Apps Script (or `migrateMenuToVariantsAdmin(token)` as Admin) automatically creates a timestamped `Menu_Backup_*` sheet, appends `Has_Variants`/`Roll_Price`/`Mug_Price` and `Order_Items.Variant` without reordering columns, updates `#1`–`#10`, and removes redundant `#11`–`#19` Mug entries.
 
 ---
 
 ## Billing Workflow & Keyboard Shortcuts
 
 1. Enter optional **Customer Name** (if needed).
-2. Type the **Item Number** (e.g., `23`) → press `Enter` to jump to **Quantity**.
+2. Type the **Item Number**:
+   - **Shawarma items (`1`–`10`):** A compact **Roll / Mug** variant selector appears immediately with each option's price. Select **Roll** or **Mug** (Mug is auto-selected for `#5 Loaded Shawarma`), adjust quantity, and click **Add to Bill**. Same item with different variants (`Roll` vs `Mug`) creates separate cart lines and prints `(Roll)` / `(Mug)` on Customer Bill + bold `ROLL` / `MUG` on Kitchen Copy.
+   - **Standard items (`21+`):** No variant box is shown; press `Enter` to jump to **Quantity**, then `Enter` to add directly.
 3. Adjust quantity (default `1`) and optional **Cooking Instructions** (or tap quick chips) → press `Enter` to add to the order and automatically return focus to **Item Number**.
 4. Select **Cash** (optionally enter Amount Received to view change) or **UPI** (tap **Confirm UPI Paid** or **Mark Unpaid**).
 5. Click **Save & Print** (or press `F4` / `Ctrl + Enter`).

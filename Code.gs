@@ -30,7 +30,8 @@ function getRpcHandlersMap_() {
     getStaffList: getStaffList,
     upsertStaffMember: upsertStaffMember,
     verifyAndInitializeSheets: verifyAndInitializeSheets,
-    recoverIncompleteOrders: recoverIncompleteOrders
+    recoverIncompleteOrders: recoverIncompleteOrders,
+    migrateMenuToVariantsAdmin: migrateMenuToVariantsAdmin
   };
 }
 
