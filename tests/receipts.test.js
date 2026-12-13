@@ -291,8 +291,9 @@ describe('Customer & Kitchen Thermal Receipt Layout Optimization', () => {
         grandTotal: 480,
         items: [
           { itemNumber: '1', foodName: 'Buddies Shawarma', variant: 'Roll', quantity: 2, unitPrice: 120, lineTotal: 240, cookingInstructions: 'Less spicy' },
-          { itemNumber: '1', foodName: 'Buddies Shawarma', variant: 'Mug', quantity: 1, unitPrice: 160, lineTotal: 160 },
-          { itemNumber: '48', foodName: 'Tree Chicken', variant: '', quantity: 1, unitPrice: 80, lineTotal: 80 }
+          { itemNumber: '10', foodName: 'Schezwan Shawarma', variant: 'Mug', quantity: 1, unitPrice: 150, lineTotal: 150 },
+          { itemNumber: '48', foodName: 'Tree Chicken', variant: '', quantity: 1, unitPrice: 80, lineTotal: 80 },
+          { itemNumber: '51', foodName: 'Shawaya QTR', variant: 'Roll', quantity: 1, unitPrice: 120, lineTotal: 120 }
         ]
       },
       restaurant: baseRestaurant
@@ -300,6 +301,7 @@ describe('Customer & Kitchen Thermal Receipt Layout Optimization', () => {
 
     const custText = ps.formatCustomerReceiptText(variantOrder, '58mm');
     const kotText = ps.formatKitchenReceiptText(variantOrder, '58mm');
+    const kotHtml = ps.buildKotReceiptHtml(variantOrder, '58mm');
     const escBytes = ps.buildEscPosJobBytes(variantOrder, 'BOTH', { method: 'ANDROID_APP', paperWidth: '58mm', copies: 1 });
     const audit = inspectEscPosLines(escBytes);
 
@@ -308,7 +310,7 @@ describe('Customer & Kitchen Thermal Receipt Layout Optimization', () => {
     assert.ok(custText.includes('(Roll)'));
     assert.ok(custText.includes('(Mug)'));
     assert.ok(custText.includes('240.00'));
-    assert.ok(custText.includes('160.00'));
+    assert.ok(custText.includes('150.00'));
     assert.ok(custText.includes('Tree Chicken'));
     assert.equal(custText.includes('Tree Chicken ()'), false);
 
@@ -317,6 +319,12 @@ describe('Customer & Kitchen Thermal Receipt Layout Optimization', () => {
     assert.ok(kotText.includes('\nMUG\n'));
     assert.ok(kotText.includes('NOTE: LESS SPICY'));
     assert.ok(kotText.includes('TREE CHICKEN'));
-    assert.ok(kotText.includes('TOTAL QTY                      4'));
+    assert.ok(kotText.includes('SHAWAYA QTR'));
+    // Kitchen Copy must strictly ONLY mention ROLL/MUG for item numbers 1-10 (never under SHAWAYA QTR #51!)
+    const afterShawaya = kotText.split('SHAWAYA QTR')[1] || '';
+    assert.equal(afterShawaya.includes('\nROLL\n'), false);
+    assert.equal(afterShawaya.includes('\nMUG\n'), false);
+    assert.equal((kotHtml.match(/tbk-kot-variant-label/g) || []).length, 2);
+    assert.ok(kotText.includes('TOTAL QTY                      5'));
   });
 });

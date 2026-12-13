@@ -2613,6 +2613,19 @@
     return v ? base + ' (' + v + ')' : base;
   }
 
+  /**
+   * Kitchen Copy prints ROLL or MUG strictly for Shawarma item numbers 1–10 only.
+   */
+  function resolveKotVariantLabel(item) {
+    if (!item || !item.variant) return '';
+    var numStr = sanitizeAscii(item.itemNumber || '').trim();
+    if (!/^\d+$/.test(numStr) || /^0/.test(numStr)) return '';
+    var num = parseInt(numStr, 10);
+    if (isNaN(num) || num < 1 || num > 10) return '';
+    var v = sanitizeAscii(item.variant).toUpperCase();
+    return v === 'ROLL' || v === 'MUG' ? v : '';
+  }
+
   function formatCustomerReceiptText(receiptData, paperWidth) {
     var o = receiptData.order || {};
     var r = receiptData.restaurant || {};
@@ -2744,8 +2757,9 @@
         ? twoColLine('QTY', layout.qtyStr, width)
         : twoColLine(layout.qtyLineText, layout.qtyStr, width);
       lines.push(qtyDisplay);
-      if (it.variant) {
-        lines.push(sanitizeAscii(it.variant).toUpperCase());
+      var kotVarText = resolveKotVariantLabel(it);
+      if (kotVarText) {
+        lines.push(kotVarText);
       }
 
       var noteParts = splitInstructionParts(it.cookingInstructions);
@@ -2869,8 +2883,9 @@
           })
           .join('');
 
-        var variantLineHtml = it.variant
-          ? '<div class="tbk-kot-variant-label">' + escapeHtml(sanitizeAscii(it.variant).toUpperCase()) + '</div>'
+        var kotVarHtml = resolveKotVariantLabel(it);
+        var variantLineHtml = kotVarHtml
+          ? '<div class="tbk-kot-variant-label">' + escapeHtml(kotVarHtml) + '</div>'
           : '';
 
         return (
@@ -3168,9 +3183,10 @@
       pushLine(arr, layout.qtyStr);
       pushEscResetStyle(arr);
 
-      if (it.variant) {
+      var kotVarEsc = resolveKotVariantLabel(it);
+      if (kotVarEsc) {
         pushEscBold(arr, true);
-        pushLine(arr, sanitizeAscii(it.variant).toUpperCase());
+        pushLine(arr, kotVarEsc);
         pushEscBold(arr, false);
       }
 

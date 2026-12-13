@@ -34,7 +34,8 @@ function loadValidatedMenuInternal_() {
     var itemNumber = normalizeItemNumber_(rawNum);
     var foodName = sanitizeText_(unsanitizeFromSheet_(row.data.Food_Name), 120);
     var category = sanitizeText_(unsanitizeFromSheet_(row.data.Category), 60) || 'General';
-    var hasVariants = parseBoolean_(row.data.Has_Variants);
+    var numInt = /^\d+$/.test(itemNumber) && !/^0/.test(itemNumber) ? parseInt(itemNumber, 10) : NaN;
+    var hasVariants = parseBoolean_(row.data.Has_Variants) && !isNaN(numInt) && numInt >= 1 && numInt <= 10;
 
     // Treat blank Available/Active cells (when owner types a new row manually) as TRUE;
     // explicit FALSE / NO / 0 disables availability or visibility.
